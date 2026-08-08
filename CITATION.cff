@@ -13,12 +13,17 @@ authors:
     affiliation: >-
       Marshall School of Business, University of Southern
       California
-    # orcid: "https://orcid.org/0000-0000-0000-0000"   # TODO: add
+    orcid: "https://orcid.org/0000-0002-3432-8595"
   - given-names: Minh
     family-names: Nguyen
     email: minhnguyen@fau.edu
     affiliation: College of Business, Florida Atlantic University
-    # orcid: "https://orcid.org/0000-0000-0000-0000"   # TODO: add
+    # UNCONFIRMED -- ask the coauthor before uncommenting.
+    # 0000-0001-5940-8877 is the only "Minh Nguyen" in ORCID with a
+    # Florida Atlantic University affiliation (Assistant Professor from
+    # 2025, previously University of Hawaii at Manoa). That record lists
+    # no works, so it could not be confirmed against this paper.
+    # orcid: "https://orcid.org/0000-0001-5940-8877"
 abstract: >-
   Data and code that reproduce every table and figure in
   "p-Hacking and Publication Bias in Design-Based Causal Studies
@@ -60,6 +65,7 @@ preferred-citation:
   authors:
     - given-names: Mike
       family-names: Nguyen
+      orcid: "https://orcid.org/0000-0002-3432-8595"
       affiliation: >-
         Marshall School of Business, University of Southern
         California
