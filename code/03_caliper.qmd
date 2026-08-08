@@ -1,0 +1,1039 @@
+---
+title: "Caliper tests"
+subtitle: "Section 5.3 -- Table 5, Tables EC.7-EC.12"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# What this file produces
+
+| Output | Exhibit |
+|---|---|
+| `tables/marginal_tab.tex` | Table 5 |
+| `tables/regression_logit.tex` | Table EC.9 |
+| `tables/regression_logit_20.tex` | Table EC.10 |
+| `tables/regression_probit.tex` | Table EC.11 |
+| `tables/author_lv.tex` | Table EC.3 |
+| `tables/author_char.tex` | Table EC.4 |
+| `tables/regression_logit_unweighted.tex` | not reported |
+
+The caliper test compares the number of estimates in a narrow window above and
+below a significance threshold. Under the null of no manipulation the two sides
+should be balanced; excess mass above the threshold is evidence of bunching. The
+RD method is the baseline throughout, because it shows no evidence of p-hacking
+or publication bias.
+
+The remaining caliper tables -- alternative thresholds (EC.7, EC.8), single-method
+articles (EC.12), and the unreported robustness runs -- are in
+`04_caliper_robustness.qmd`.
+
+# Setup
+
+Every file in this package is self-contained: it loads `00_setup.R`, the
+third-party code, and the analysis data, then produces its own outputs. You
+can render them in any order, or render just the one covering the section of
+the paper you care about.
+
+```{r setup}
+#| message: false
+#| warning: false
+
+## Paths, packages, seed, and the table/figure export helpers.
+## Works whether the working directory is code/ (Quarto's default when
+## rendering this file) or the package root.
+if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code", "00_setup.R"))
+```
+
+```{r}
+## Third-party code shipped with this package -- see NOTICE.md for provenance.
+##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
+source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
+
+## Set to TRUE to regenerate the cached intermediate results in
+## data/precomputed/ (z-curve bootstraps, the Elliott et al. tests). These take
+## hours. With RUN_EXPENSIVE = FALSE the shipped cached results are used and
+## every table and figure in the paper still reproduces.
+RUN_EXPENSIVE <- FALSE
+CACHE_DIR     <- if (RUN_EXPENSIVE) DERIVED_DIR else PRECOMP_DIR
+
+## p-curve app writes its input and output files here
+PCURVE_DIR <- file.path(OUTPUT_DIR, "pcurve")
+if (!dir.exists(PCURVE_DIR)) dir.create(PCURVE_DIR, recursive = TRUE)
+```
+
+```{r}
+## Analysis data. See docs/CODEBOOK.md for variable definitions.
+##   articles           : one row per reported statistical test  (7,516 x 72)
+##   articles_author_lv : test x author                          (24,175 x 76)
+articles <- load_articles()
+
+articles_author_lv <- load_articles_author_lv()
+```
+
+Analysis constants shared across every file: the three significance levels the
+paper works at, the caliper/randomisation window half-widths, and the method
+list. They are defined once here so each file runs from a clean session.
+
+```{r}
+percents   <- c(10, 5, 1)
+methods    <- unique(articles$method)
+thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
+deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
+```
+
+`articles_p` is `articles` with the reported p-value filled in from the
+z-statistic wherever it was not reported directly. Several sections work from
+it, so it is derived once here.
+
+```{r}
+z_to_p <- function(z_value, side) {
+  if (side == 2) {
+    p_value <- 2 * (1 - pnorm(abs(z_value)))
+  } else {
+    p_value <- 1 - pnorm(z_value)
+  }
+  return(p_value)
+}
+
+articles_p <- articles %>%
+  mutate(`p-value` = ifelse(is.na(`p-value`), mapply(z_to_p, z_stat, side), `p-value`))
+```
+
+# Regression (Caliper test)
+
+Try use the star and also how authors report statistical significance
+
+```{r}
+library(fixest)
+setFixest_fml(..ctrl = ~ method ,
+              ..ctrl_fe = ~ journal + year)
+
+dict = c(
+  "sig" = "Significant",
+  "methodDID" = "DID", "methodIV" = "IV", "methodSC" = "SC", "methodRCT" = "RCT",
+  "article" = "Article",
+  "year" = "Year",
+  "was_editor" = "Editor",
+  "journal" = "Journal",
+  "exp" = "Experience",
+  "female_share" = "Female",
+  "log(obs)" = "Log(Obs)",
+  "top_current_school" = "Top Current School",
+  "top_grad_school" = "Top PhD School",
+  
+  "top_current_school_20" = "Top Current School (20)",
+  "top_grad_school_20" = "Top PhD School (20)",
+  
+  "solo_authored" = "Solo"
+)
+
+delta_probit_1 <- 0.5
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_1 &
+           z_stat > thresholds[2] - delta_probit_1) |>
+  mutate(sig = if_else(z_stat >= thresholds[2], 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"),)
+
+RD_sig_rate_5 <- test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+
+res_1 <- feglm(
+  sig ~
+    ..ctrl + log(obs)
+  |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+) 
+
+
+res_2 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    
+    log(obs) +
+    # top_first_placement +
+    # public +
+    # num_funders +
+    
+    # exp ^ 2 +
+    
+    # stars do not make sense (i.e., papers with stars actually less likely to p-hack, may be that we should leave this to the second paper)
+    # star05 +
+    # mean_year_in_phd +
+    # sw(best_topic_abstract, best_topic_full) +
+    ..ctrl |
+    # num_authors +
+    was_editor +
+      ..ctrl_fe 
+  
+  # + reporting
+       # + full + assistant +  associate + phd_student
+  
+  # + Canada +
+  #  China + France + Germany +
+  #  India + Korea + Netherlands +
+  #  Other + Singapore + Spain +
+  #  USA 
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test 
+)
+
+
+res_2_wo_fe <- feglm(
+  sig ~
+    
+    exp +
+    # female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    
+    log(obs) +
+    
+    ..ctrl |
+    was_editor +
+      ..ctrl_fe 
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test 
+)
+
+
+try(print(car::vif(res_2)), silent = TRUE)
+
+delta_probit_2 <- 0.35
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_2 &
+           z_stat > thresholds[2] - delta_probit_2) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"), )
+
+RD_sig_rate_3 <-
+  test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+res_3 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    
+    log(obs) + 
+    
+    ..ctrl |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+)
+
+etable(
+  res_1,
+  res_2_wo_fe,
+  res_2,
+  
+  res_3,
+  
+  fontsize = "small",
+  
+  digits = 3,
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Logit)",
+  label = "tab:logit",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 5% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top 100 universities. Top PhD school is the percentage of authors from top 100 PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic,
+  file = file.path(OUTPUT_DIR, "tables", "regression_logit.tex")
+) #|> print()
+```
+
+```{r marginal version}
+slope1 <- marginaleffects::avg_slopes(summary(res_1, vcov = "hetero"), wts = "weight_art") |> 
+  select(term, contrast, estimate, std.error) |> 
+  nice_tab(3) |> 
+  mutate(estimate = paste0(estimate, " (", std.error, ")")) |> 
+  select(-c(std.error)) |> 
+  rename(mod1 = estimate)
+
+slope2_wo_fe <- marginaleffects::avg_slopes(summary(res_2_wo_fe, vcov = "hetero"), wts = "weight_art") |> 
+  select(term, contrast, estimate, std.error) |> 
+  nice_tab(3) |> 
+  mutate(estimate = paste0(estimate, " (", std.error, ")")) |> 
+  select(-c(std.error)) |> 
+  rename(mod2_wo_fe = estimate)
+
+slope2 <- marginaleffects::avg_slopes(summary(res_2, vcov = "hetero"), wts = "weight_art") |> 
+  select(term, contrast, estimate, std.error) |> 
+  nice_tab(3) |> 
+  mutate(estimate = paste0(estimate, " (", std.error, ")")) |> 
+  select(-c(std.error)) |> 
+  rename(mod2 = estimate)
+
+slope3 <- marginaleffects::avg_slopes(summary(res_3, vcov = "hetero"), wts = "weight_art") |> 
+  select(term, contrast, estimate, std.error) |> 
+  nice_tab(3) |> 
+  mutate(estimate = paste0(estimate, " (", std.error, ")")) |> 
+  select(-c(std.error)) |> 
+  rename(mod3 = estimate)
+
+
+combined_tab <- slope1 |> 
+  full_join(slope2_wo_fe) |> 
+  full_join(slope2) |> 
+  full_join(slope3) |> 
+  mutate(variable = case_when(
+    term == "method" & grepl("DID", contrast)  ~ "DID", 
+    term == "method" & grepl("RCT", contrast)  ~ "RCT", 
+    term == "method" & grepl("IV", contrast) ~ "IV",
+    term == "method" & grepl("SC", contrast) ~ "SC",
+    term == "exp" ~ "Experience", 
+    term == "female_share" ~ "Female",
+    term == "solo_authored" ~ "Solo",
+    term == "top_current_school" ~ "Top Current School",
+    term == "top_grad_school" ~ "Top PhD School",
+    term == "obs" ~ "Observations",
+    .default = NA
+  )) |> 
+  select(variable, mod1, mod2_wo_fe, mod2, mod3) |> 
+  mutate(mod1 = if_else(is.na(mod1), "", mod1)) |> 
+  rename(
+    " " = variable,
+    `(1)` = mod1,
+    `(2)` = mod2_wo_fe,
+    `(3)` = mod2,
+    `(4)` = mod3
+  ) 
+
+combined_tab |>
+  export_tab(
+    filename = "marginal_tab",
+    filepath = file.path(OUTPUT_DIR, "tables"),
+    caption = "Caliper Test"
+  )
+```
+
+Function Focus: femlm is tailored for a straightforward application of models from the exponential family with ease of specifying the model through the family parameter directly. feglm provides a more general framework with a focus on handling fixed effects and potentially large datasets efficiently. It allows for more customization in the type of GLM through the family argument, where you can specify different distributions and link functions. Performance: feglm is generally more optimized for large datasets, especially where fixed effects are a significant component of the model. Flexibility in Model Specification: feglm allows more flexibility in specifying different families and their link functions, whereas femlm simplifies the process by directly naming the model type through the family argument.
+
+```{r unweighted version}
+delta_probit_1 <- 0.5
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_1 &
+           z_stat > thresholds[2] - delta_probit_1) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"),)
+
+RD_sig_rate_5 <- test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+
+res_1 <- feglm(
+  sig ~
+    ..ctrl + log(obs)
+  |
+    was_editor +
+    ..ctrl_fe
+  ,
+  # weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+) 
+
+res_2_wo_fe <- feglm(
+  sig ~
+    
+    exp +
+    # female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    log(obs) + 
+  ..ctrl |
+ 
+    was_editor +
+    ..ctrl_fe 
+  
+  ,
+  # weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test 
+)
+
+res_2 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    log(obs) +
+  ..ctrl |
+ 
+    was_editor +
+    ..ctrl_fe 
+  
+  ,
+  # weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test 
+)
+
+try(print(car::vif(res_2)), silent = TRUE)
+
+delta_probit_2 <- 0.35
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_2 &
+           z_stat > thresholds[2] - delta_probit_2) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"), )
+
+RD_sig_rate_3 <-
+  test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+res_3 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    log(obs) +
+    ..ctrl |
+    was_editor +
+    ..ctrl_fe
+  ,
+  # weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+)
+
+etable(
+  res_1, 
+  res_2_wo_fe,
+  res_2, 
+  res_3, 
+  
+  digits = 2,
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Logit) - Unweighted",
+  label = "tab:logit_unweighted",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 5% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top universities. Top PhD school is the percentage of authors from top PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic, 
+  file = file.path(OUTPUT_DIR, "tables", "regression_logit_unweighted.tex")
+) 
+
+```
+
+```{r still article level but another specification}
+delta_probit_1 <- 0.5
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_1 &
+           z_stat > thresholds[2] - delta_probit_1) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"),)
+
+RD_sig_rate_5 <- test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+
+res_1 <- feglm(
+  sig ~
+    ..ctrl + log(obs)
+  |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "probit"),
+  vcov = ~ article,
+  data = test
+) 
+
+res_2_wo_fe <- feglm(
+  sig ~
+    
+    exp +
+    # female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    
+    log(obs) +
+  ..ctrl |
+    
+    was_editor +
+    ..ctrl_fe 
+  
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "probit"),
+  vcov = ~ article,
+  data = test 
+)
+
+res_2 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    
+    log(obs) +
+    # top_first_placement +
+    # public +
+    # num_funders +
+    
+    # exp ^ 2 +
+    
+    # stars do not make sense (i.e., papers with stars actually less likely to p-hack, may be that we should leave this to the second paper)
+    # star05 +
+    # mean_year_in_phd +
+  # sw(best_topic_abstract, best_topic_full) +
+  ..ctrl |
+    # num_authors +
+    was_editor +
+    ..ctrl_fe 
+  
+  # + reporting
+  # + full + assistant +  associate + phd_student
+  
+  # + Canada +
+  #  China + France + Germany +
+  #  India + Korea + Netherlands +
+  #  Other + Singapore + Spain +
+  #  USA 
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "probit"),
+  vcov = ~ article,
+  data = test 
+)
+
+try(print(car::vif(res_2)), silent = TRUE)
+
+delta_probit_2 <- 0.35
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_2 &
+           z_stat > thresholds[2] - delta_probit_2) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"), )
+
+RD_sig_rate_3 <-
+  test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+res_3 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    log(obs) +
+    ..ctrl |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "probit"),
+  vcov = ~ article,
+  data = test
+)
+
+etable(
+  res_1,
+  res_2_wo_fe,
+  res_2,
+  res_3,
+  digits = 2,
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Probit)",
+  label = "tab:probit",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports latent variable format from the probit regression. The outcome is 1 for significance at the 5% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top universities. Top PhD school is the percentage of authors from top PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic, 
+  file = file.path(OUTPUT_DIR, "tables", "regression_probit.tex")
+)
+```
+
+```{r at the author level, eval = FALSE, collapse=TRUE}
+delta_probit_1 <- 0.5
+
+test <- articles_author_lv |>
+  filter(z_stat < thresholds[2] + delta_probit_1 &
+           z_stat > thresholds[2] - delta_probit_1) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"),)
+
+RD_sig_rate_5 <-
+  test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+res_1 <- feglm(
+  sig ~
+    ..ctrl |
+     was_editor +
+      ..ctrl_fe
+  
+  ,
+  weights = ~ weight_art, 
+  family = binomial(),
+  vcov = ~ article,
+  data = test
+)
+res_2 <- feglm(
+  sig ~
+    exp +
+    female +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    ..ctrl |
+    
+    was_editor +
+      ..ctrl_fe 
+  ,
+  weights = ~ weight_art,
+  family = binomial(),
+  vcov = ~ article,
+  data = test
+)
+
+try(print(car::vif(res_2)), silent = TRUE)
+
+delta_probit_2 <- 0.35
+
+test <- articles_author_lv |>
+  filter(z_stat < thresholds[2] + delta_probit_2 &
+           z_stat > thresholds[2] - delta_probit_2) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"), )
+
+RD_sig_rate_3 <-
+  test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+res_3 <- feglm(
+  sig ~
+    
+    exp +
+    female +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    ..ctrl |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(),
+  vcov = ~ article,
+  data = test
+)
+
+dict = c(
+  "sig" = "Significant",
+  "methodDID" = "DID", "methodIV" = "IV", "methodSC" = "SC",
+  "article" = "Article",
+  "year" = "Year",
+  "was_editor" = "Editor",
+  "journal" = "Journal",
+  "exp" = "Experience",
+  "female_share" = "Female",
+  "top_current_school" = "Top Current School",
+  "top_grad_school" = "Top PhD School",
+  "solo_authored" = "Solo"
+)
+
+etable(
+  res_1,
+  res_2,
+  res_3
+  ) |> print()
+
+```
+
+## Alternative Measure of Top School
+
+Instead of using top 100 schools as top, we also use top 20 schools as top.
+
+```{r}
+delta_probit_1 <- 0.5
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_1 &
+           z_stat > thresholds[2] - delta_probit_1) |>
+  mutate(sig = if_else(z_stat >= thresholds[2], 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"),)
+
+RD_sig_rate_5 <- test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+
+res_1 <- feglm(
+  sig ~
+    ..ctrl + log(obs)
+  |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+) 
+
+
+res_2 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school_20 +
+    top_grad_school_20    +
+    solo_authored +
+    
+    log(obs) +
+    
+    ..ctrl |
+    
+    was_editor +
+    ..ctrl_fe 
+  
+  
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test 
+)
+
+
+res_2_wo_fe <- feglm(
+  sig ~
+    
+    exp +
+    # female_share +
+    top_current_school_20 +
+    top_grad_school_20    +
+    solo_authored +
+    
+    log(obs) +
+    
+    ..ctrl |
+    was_editor +
+    ..ctrl_fe 
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test 
+)
+
+
+try(print(car::vif(res_2)), silent = TRUE)
+
+delta_probit_2 <- 0.35
+
+test <- articles |>
+  filter(z_stat < thresholds[2] + delta_probit_2 &
+           z_stat > thresholds[2] - delta_probit_2) |>
+  mutate(sig = if_else(z_stat >= 1.96, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "RD"), )
+
+RD_sig_rate_3 <-
+  test |> filter(method == "RD") |> pull(sig) |> mean() |> round(2)
+
+res_3 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school_20 +
+    top_grad_school_20    +
+    solo_authored +
+    
+    log(obs) + 
+    
+    ..ctrl |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+)
+
+etable(
+  res_1,
+  res_2_wo_fe,
+  res_2,
+  
+  res_3,
+  digits = 3,
+  fontsize = "small",
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Logit) - Top 20",
+  label = "tab:logit_20",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 5% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top 20 universities. Top PhD school is the percentage of authors from top 20 PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(thresholds[2], 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic,
+  file = file.path(OUTPUT_DIR, "tables", "regression_logit_20.tex")
+) 
+
+```
+
+## Full Sample
+
+See caliper_full_196 (can't use in the manuscript) since it doesn't have results
+
+## First Table
+
+See the first-table-per-article specification in `04_caliper_robustness.qmd` (not used in the manuscript) since it doesn't have results
+
+## Exclude articles with multiple methods
+
+See the single-method-articles specification in `04_caliper_robustness.qmd`
+
+percentage of tests in articles with multiple methods
+
+```{r}
+articles |> 
+  
+  group_by(article) %>%
+  filter(n_distinct(method) > 1) %>%
+  ungroup() |> 
+  nrow() / nrow(articles)
+```
+
+## Article And Author Characteristics
+
+```{r}
+decimal <- 3
+summary_stats <- articles |>
+  select(
+    method,
+    was_editor,
+    solo_authored,
+    exp,
+    female_share,
+    top_current_school,
+    top_grad_school
+  ) |> 
+  group_by(method) |>
+  summarise(
+    Editor_mean = mean(was_editor, na.rm = TRUE),
+    Editor_se = sd(was_editor, na.rm = TRUE) / sqrt(n()),
+    Solo_mean = mean(solo_authored, na.rm = TRUE),
+    Solo_se = sd(solo_authored, na.rm = TRUE) / sqrt(n()),
+    Experience_mean = mean(exp, na.rm = TRUE),
+    Experience_se = sd(exp, na.rm = TRUE) / sqrt(n()),
+    Female_mean = mean(female_share, na.rm = TRUE),
+    Female_se = sd(female_share, na.rm = TRUE) / sqrt(n()),
+    Top_Current_School_mean = mean(top_current_school, na.rm = TRUE),
+    Top_Current_School_se = sd(top_current_school, na.rm = TRUE) / sqrt(n()),
+    Top_PhD_School_mean = mean(top_grad_school, na.rm = TRUE),
+    Top_PhD_School_se = sd(top_grad_school, na.rm = TRUE) / sqrt(n())
+  )
+
+# Combine means and standard errors into single columns
+summary_stats <- summary_stats |>
+  mutate(
+    Editor = paste0(round(Editor_mean, decimal), " (", round(Editor_se, decimal), ")"),
+    Solo = paste0(round(Solo_mean, decimal), " (", round(Solo_se, decimal), ")"),
+    Experience = paste0(round(Experience_mean, decimal), " (", round(Experience_se, decimal), ")"),
+    Female = paste0(round(Female_mean, decimal), " (", round(Female_se, decimal), ")"),
+    Top_Current_School = paste0(round(Top_Current_School_mean, decimal), " (", round(Top_Current_School_se, decimal), ")"),
+    Top_PhD_School = paste0(round(Top_PhD_School_mean, decimal), " (", round(Top_PhD_School_se, decimal), ")")
+  ) |>
+  select(-ends_with("mean"), -ends_with("se")) 
+
+
+summary_stats_total <- articles |>
+  select(
+    method,
+    was_editor,
+    solo_authored,
+    exp,
+    female_share,
+    top_current_school,
+    top_grad_school
+  ) |> 
+  summarise(
+    Editor_mean = mean(was_editor, na.rm = TRUE),
+    Editor_se = sd(was_editor, na.rm = TRUE) / sqrt(n()),
+    Solo_mean = mean(solo_authored, na.rm = TRUE),
+    Solo_se = sd(solo_authored, na.rm = TRUE) / sqrt(n()),
+    Experience_mean = mean(exp, na.rm = TRUE),
+    Experience_se = sd(exp, na.rm = TRUE) / sqrt(n()),
+    Female_mean = mean(female_share, na.rm = TRUE),
+    Female_se = sd(female_share, na.rm = TRUE) / sqrt(n()),
+    Top_Current_School_mean = mean(top_current_school, na.rm = TRUE),
+    Top_Current_School_se = sd(top_current_school, na.rm = TRUE) / sqrt(n()),
+    Top_PhD_School_mean = mean(top_grad_school, na.rm = TRUE),
+    Top_PhD_School_se = sd(top_grad_school, na.rm = TRUE) / sqrt(n())
+  ) |> 
+  mutate(
+    Editor = paste0(round(Editor_mean, decimal), " (", round(Editor_se, decimal), ")"),
+    Solo = paste0(round(Solo_mean, decimal), " (", round(Solo_se, decimal), ")"),
+    Experience = paste0(round(Experience_mean, decimal), " (", round(Experience_se, decimal), ")"),
+    Female = paste0(round(Female_mean, decimal), " (", round(Female_se, decimal), ")"),
+    Top_Current_School = paste0(round(Top_Current_School_mean, decimal), " (", round(Top_Current_School_se, decimal), ")"),
+    Top_PhD_School = paste0(round(Top_PhD_School_mean, decimal), " (", round(Top_PhD_School_se, decimal), ")")
+  ) |>
+  select(-ends_with("mean"), -ends_with("se")) |> 
+  
+  mutate(method = "Total")
+
+
+author_char <- summary_stats |> 
+  full_join(summary_stats_total) |> 
+  t() |> 
+  as.data.frame()
+
+colnames(author_char) <- author_char[1,]
+author_char <- author_char[-1,] |>
+  rownames_to_column(" ") |>
+  mutate(` ` = gsub("_", " ", ` `))
+
+author_char |>
+  export_tab(
+    filename = "author_char",
+    filepath = file.path(OUTPUT_DIR, "tables"),
+    caption = "Author Characteristics per Method"
+  )
+```
+
+```{r}
+articles_author_lv |>
+  select(
+    author_id,
+    editor = was_editor,
+    solo = solo_authored,
+    exp,
+    female,
+    current = top_current_school,
+    grad = top_grad_school
+  ) |>
+  unique() |>
+  select(-c(author_id)) |>
+  
+  # DataExplorer::plot_missing()
+  
+  summarise_all(list(
+    Min = ~ min(., na.rm = T),
+    Median = ~ median(., na.rm = T),
+    Mean = ~ mean(., na.rm = T),
+    Max = ~ max(., na.rm = T)
+  )) %>%
+  
+  pivot_longer(cols = everything(),
+               names_to = "Statistic",
+               values_to = "Value")  |>
+  separate(Statistic,
+           into = c("Variable", "Statistic"),
+           sep = "_") %>%
+  
+  pivot_wider(names_from = Statistic, values_from = Value) |>
+  nice_tab() |>
+  mutate(
+    Variable = case_when(
+      Variable == "editor" ~ "Editor",
+      Variable == "solo" ~ "Solo",
+      Variable == "exp" ~ "Experience",
+      Variable == "female" ~ "Female",
+      Variable == "current" ~ 'Top Current School',
+      Variable == "grad" ~ "Top PhD School",
+      .default = NA
+    )
+  ) |>
+  
+  export_tab(
+    filename = "author_lv",
+    filepath = file.path(OUTPUT_DIR, "tables"),
+    caption = "Author Characteristics"
+  )
+  
+```
+

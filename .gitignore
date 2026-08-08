@@ -1,0 +1,39 @@
+# --- R session state -------------------------------------------------------
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+*.Rcheck/
+.Renviron
+
+# --- renv ------------------------------------------------------------------
+# renv.lock IS tracked -- it is what pins the environment.
+# The library itself is machine-specific symlinks into the local renv cache
+# and must not be committed; `renv::restore()` rebuilds it.
+renv/library/
+renv/local/
+renv/cellar/
+renv/lock/
+renv/python/
+renv/sandbox/
+renv/staging/
+
+# A stray package library from an earlier run. Not referenced by any script.
+.Rlib-replication/
+
+# --- OS / editor -----------------------------------------------------------
+.DS_Store
+Thumbs.db
+*~
+\#*\#
+.vscode/
+
+# --- Build artefacts from earlier, pre-refactor runs ------------------------
+# The current pipeline writes rendered reports to output/ instead.
+01_main_analysis.html
+Rplots.pdf
+code/*_files/
+code/*.html
+
+# --- Quarto ----------------------------------------------------------------
+/.quarto/

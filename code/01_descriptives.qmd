@@ -1,0 +1,981 @@
+---
+title: "Descriptives and test-statistic plots"
+subtitle: "Sections 3-4 -- Table 1, Figures 1 and 2, Figures EC.1-EC.3"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# What this file produces
+
+| Output | Exhibit |
+|---|---|
+| `build/tables/summary_stat.tex` | Table 1 |
+| `figures/year_dist.*` | Figure EC.1 |
+| `figures/prop_overtime.*` | Figure EC.2 |
+| `figures/mean_sample_size.*` | Figure EC.3 |
+| `figures/zstat_*.*` | Figures 1 and 2 |
+| `build/tables/ks.tex`, `ks_restrict.tex` | cited in text (Section 4) |
+| `build/tables/avg_test_per_method.tex`, `percent_per_method.tex` | not reported |
+
+The corpus is 7,516 hand-coded statistical tests from 558 articles by 1,087
+authors, published 2000-2023 in the seven leading IS outlets, covering DID, IV,
+RCT, RD and SC identification strategies. This file describes that corpus and
+plots the raw distribution of z-statistics before any formal test is applied.
+
+The Kolmogorov-Smirnov tables are not numbered exhibits; they support the claim
+in Section 4 that the DID, IV and RCT distributions differ from RD and SC.
+
+
+# Setup
+
+```{r setup}
+#| message: false
+#| warning: false
+
+## Paths, packages, seed, and the table/figure export helpers.
+## Works whether the working directory is code/ (Quarto's default when
+## rendering this file) or the package root.
+if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code", "00_setup.R"))
+```
+
+```{r}
+## Third-party code shipped with this package -- see NOTICE.md for provenance.
+##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
+source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
+
+## Set to TRUE to regenerate the cached intermediate results in
+## data/precomputed/ (z-curve bootstraps, the Elliott et al. tests). These take
+## hours. With RUN_EXPENSIVE = FALSE the shipped cached results are used and
+## every table and figure in the paper still reproduces.
+RUN_EXPENSIVE <- FALSE
+CACHE_DIR     <- if (RUN_EXPENSIVE) DERIVED_DIR else PRECOMP_DIR
+
+## p-curve app writes its input and output files here
+PCURVE_DIR <- file.path(OUTPUT_DIR, "pcurve")
+if (!dir.exists(PCURVE_DIR)) dir.create(PCURVE_DIR, recursive = TRUE)
+```
+
+```{r}
+## Analysis data. See docs/CODEBOOK.md for variable definitions.
+##   articles           : one row per reported statistical test  (7,516 x 72)
+##   articles_author_lv : test x author                          (24,175 x 76)
+articles <- load_articles()
+
+articles_author_lv <- load_articles_author_lv()
+```
+
+Analysis constants shared across every file: the three significance levels the
+paper works at, the caliper/randomisation window half-widths, and the method
+list. They are defined once here so each file runs from a clean session.
+
+```{r}
+percents   <- c(10, 5, 1)
+methods    <- unique(articles$method)
+thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
+deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
+```
+
+`articles_p` is `articles` with the reported p-value filled in from the
+z-statistic wherever it was not reported directly. Several sections work from
+it, so it is derived once here.
+
+```{r}
+z_to_p <- function(z_value, side) {
+  if (side == 2) {
+    p_value <- 2 * (1 - pnorm(abs(z_value)))
+  } else {
+    p_value <- 1 - pnorm(z_value)
+  }
+  return(p_value)
+}
+
+articles_p <- articles %>%
+  mutate(`p-value` = ifelse(is.na(`p-value`), mapply(z_to_p, z_stat, side), `p-value`))
+```
+
+
+# Corpus size and coverage
+
+
+Percentage of reported coef and mu
+
+```{r}
+articles |> 
+  select(mu, sd) |> 
+  na.omit() |> 
+  nrow() / nrow(articles)
+```
+
+Number of unique papers
+
+```{r}
+articles |> 
+  select(article) |> 
+  unique() |> 
+  nrow()
+```
+
+```{r}
+hist(articles$num_authors)
+summary(articles)
+```
+
+Number of unique authors 
+
+```{r}
+articles_author_lv$author_id |> unique() |> length()
+```
+
+Sample size by method requested by reviewers
+
+```{r}
+# Load necessary packages
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+
+# Descriptive summary by Outlet, Year, and MethodFamily
+summary_stats_obs <- articles %>%
+  group_by(year, method) %>%
+  mutate(obs = log(obs)) |> 
+  summarise(
+    n_articles = n(),
+    mean_sample_size = mean(obs, na.rm = TRUE),
+    median_sample_size = median(obs, na.rm = TRUE),
+    min_sample_size = min(obs, na.rm = TRUE),
+    max_sample_size = max(obs, na.rm = TRUE),
+    sd_sample_size = sd(obs, na.rm = TRUE)
+  ) %>%
+  ungroup()
+
+# View the summary table
+print(summary_stats_obs)
+
+# Optional: visualize mean sample size over time by method family
+ggplot(summary_stats_obs, aes(x = year, y = mean_sample_size, color = method)) +
+  geom_line() +
+  # facet_wrap(~ journal) +
+  labs(
+    title = "Mean Sample Size by Year, Method Family, and Outlet",
+    x = "Year",
+    y = "Mean Sample Size"
+  ) +
+  theme_minimal()
+
+# Add a smoothed trend line (e.g., LOESS or GAM)
+p_mean_sample_size <- ggplot(summary_stats_obs, aes(x = year, y = mean_sample_size, color = method)) +
+  geom_point(alpha = 0.4) +  # Optional: show actual points
+  geom_smooth(se = FALSE, method = "loess", span = 0.75) +
+  labs(
+    # title = "Smoothed Mean Sample Size by Year and Method Family",
+    x = "Year",
+    y = "Mean (log) Sample Size"
+  ) +
+  # theme_minimal() 
+  ama_theme()
+
+export_fig(
+  p_mean_sample_size,
+  filename = "mean_sample_size",
+  filepath = file.path(OUTPUT_DIR, "figures"), 
+  width = 10
+)
+
+# Use smoothing plus raw data for transparency
+
+ggplot(summary_stats_obs, aes(x = year, color = method)) +
+  geom_line(aes(y = mean_sample_size), alpha = 0.3) +  # raw
+  geom_smooth(aes(y = mean_sample_size), se = FALSE, method = "loess", span = 0.75) +  # smoothed
+  labs(
+    title = "Mean Log Sample Sizes Over Time (Raw + Smoothed)",
+    x = "Year",
+    y = "Mean (log) Sample Size"
+  ) +
+  theme_minimal()
+
+# Use a rolling average instead of raw yearly data
+library(zoo)
+
+summary_stats_obs <- summary_stats_obs %>%
+  arrange(method, year) %>%
+  group_by(method) %>%
+  mutate(rolling_mean = zoo::rollmean(mean_sample_size, k = 3, fill = NA, align = "right")) %>%
+  ungroup()
+
+ggplot(summary_stats_obs, aes(x = year, y = rolling_mean, color = method)) +
+  geom_line() +
+  labs(
+    title = "3-Year Rolling Mean of Log Sample Sizes by Method",
+    x = "Year",
+    y = "Rolling Mean (log) Sample Size"
+  ) +
+  theme_minimal()
+
+```
+
+
+
+
+# Summary statistics and distribution figures
+
+Each chunk below produces one exhibit.
+
+```{r}
+.p <- getwd(); while (!file.exists(file.path(.p, ".replication_root"))) { .q <- dirname(.p); if (identical(.q, .p)) stop("Run from inside the replication package."); .p <- .q }
+source(file.path(.p, "code", "00_setup.R")); suppressWarnings(rm(.p, .q))
+
+BUILD_OUT <- file.path(OUTPUT_DIR, "build")
+for (d in c(BUILD_OUT, file.path(BUILD_OUT, "tables"), file.path(BUILD_OUT, "figures"))) {
+  if (!dir.exists(d)) dir.create(d, recursive = TRUE)
+}
+
+articles           <- load_articles()
+articles_author_lv <- load_articles_author_lv()
+
+## defined earlier in build.qmd, before the section reproduced below
+top_journals <- c(
+  "Information Systems Research",
+  "MIS Quarterly",
+  "Management Science",
+  "Journal of Management Information Systems"
+)
+
+sum_stat <- articles |>
+  
+  select(journal_full, method, article) |> #view()
+  unique() |> 
+  select(journal_full, method) |>
+  table() |>
+  as.data.frame() |>
+  pivot_wider(names_from = method, values_from = Freq) |>
+  
+  # Add a new column that sums all the method columns for each journal
+  rowwise() %>%
+  mutate(Articles = sum(c_across(-journal_full), na.rm = TRUE)) %>%
+  ungroup()
+
+
+sum_stat <- sum_stat |>
+  # Add a new row with the sum for each column
+  bind_rows(
+    summarize(
+      sum_stat,
+      across(where(is.numeric), \(x) sum(x, na.rm = TRUE)),
+      journal_full = "Total Articles"
+    )
+  )
+
+sum_stat_test <- articles |> 
+  select(journal_full, method) |>
+  table() |> 
+  as.data.frame() |> 
+  pivot_wider(names_from = method, values_from = Freq) |> 
+  
+  # Add a new column that sums all the method columns for each journal
+  rowwise() %>%
+  mutate(Tests = sum(c_across(-journal_full), na.rm = TRUE)) %>%
+  ungroup()
+
+# sum_stat_test <- sum_stat_test |> 
+#   # Add a new row with the sum for each column
+#   bind_rows(summarize(sum_stat_test, across(where(is.numeric), sum, na.rm = TRUE), journal_full = "Total Tests")) 
+
+sum_stat_test <- sum_stat_test |> 
+  # Add a new row with the sum for each column
+  bind_rows(summarize(sum_stat_test, across(where(is.numeric), \(x) sum(x, na.rm = TRUE)), journal_full = "Total Tests"))
+
+sum_stat_final <- sum_stat |> 
+  # get the Tests column
+  full_join(sum_stat_test |> select(journal_full, Tests) |> filter(journal_full != "Total Tests"), by = join_by(journal_full) ) |> 
+  
+  # get the Tests row
+  bind_rows(sum_stat_test |> filter(journal_full == "Total Tests")) |> 
+  
+  rename(Journal = journal_full)
+
+sum_stat_final
+
+sum_stat_final |>
+  export_tab(filename = "summary_stat",
+                              table.placement = "H",
+                              caption = "Summary Statistics",
+                              filepath = file.path(BUILD_OUT, "tables"))
+```
+
+```{r}
+year_dist <- articles |> 
+  select(year, article) |>
+  unique() |> 
+  group_by(year) |> 
+  summarise(total_article = n()) |> 
+  ungroup() |> 
+  # view()
+  mutate(year = as.numeric(year)) |> 
+  filter(year < 2024) |>
+  # view()
+  ggplot(aes(x = year, y = total_article)) +
+  geom_point() + 
+  labs(x = "Year", y = "Articles") + 
+  geom_smooth(method = "loess", se = FALSE, color = "red") +
+  ama_theme() 
+year_dist
+export_fig(year_dist, 
+                            filename = "year_dist",
+                            filepath = file.path(BUILD_OUT, "figures"),
+                            width = 10,
+                            height = 6)
+```
+
+```{r}
+thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
+
+plot_density <- function(data, title = NULL, weight = NULL) {
+  ggplot_obj <- data |>
+    
+    filter(z_stat < 10) |> 
+    
+    ggplot(aes(x = z_stat)) +
+    geom_histogram(
+      aes(y = after_stat(density), weight = weight),
+      binwidth = 0.10,
+      fill = "grey",
+      boundary = 0
+    ) +
+    geom_density(aes(y = after_stat(density), weight = weight),
+                 col = "red",
+                 linewidth = 1.5) +
+    geom_vline(
+      # xintercept = c(1.645, 1.96, 2.58),
+      xintercept = thresholds,
+      col = "black",
+      linetype = "dashed",
+      linewidth = 1
+    ) +
+    annotate(
+      "text",
+      x = c(1.645, 1.96, 2.58),
+      y = 0,
+      label = c("*", "**", "***"),
+      vjust = -1,
+      size = 5
+    ) + 
+    coord_cartesian(xlim = c(0, 10)) +
+    labs(title = title, x = "Z-statistic", y = "Density") +
+    ama_theme()
+  
+  return(ggplot_obj)
+}
+
+# grid.arrange(
+#   articles |>
+#     plot_density(title = "All"),
+#   
+#   
+#   # articles |>
+#   #   filter(journal_full %in% top_journals) |>
+#   #   plot_density("Top Journals"),
+#   # 
+#   # 
+#   # articles |>
+#   #   filter(!(journal_full %in% top_journals)) |>
+#   #   plot_density("Non-top Journals"),
+#   ncol = 2,
+#   nrow = 2,
+#   layout_matrix = rbind(c(1, 1), c(2, 3))
+# ) |> 
+
+articles |>
+  
+  filter(z_stat < 10) |> 
+  
+  plot_density(
+    # title = "All"
+    title = ""
+    ) |>
+  
+  export_fig(
+    filename = "zstat_topjournals",
+    filepath = file.path(BUILD_OUT, "figures"),
+    height = 7,
+    width = 10
+  )
+```
+
+```{r}
+articles |>
+  filter(z_stat < 3) |> 
+  ggplot(aes(x = z_stat)) +
+  geom_histogram(
+    aes(y = after_stat(density), 
+        # weight = weight
+        ),
+    binwidth = 0.10,
+    fill = "grey",
+    boundary = 0
+  ) +
+  geom_density(aes(y = after_stat(density)
+                   # , weight = weight
+                   ),
+               col = "red",
+               linewidth = 1.5) +
+  geom_vline(
+    # xintercept = c(1.645, 1.96, 2.58),
+    xintercept = thresholds,
+    col = "black",
+    linetype = "dashed",
+    size = 1
+  ) +
+  annotate(
+    "text",
+    x = c(1.645, 1.96, 2.58),
+    y = 0,
+    label = c("*", "**", "***"),
+    vjust = -1,
+    size = 5
+  ) + 
+  # coord_cartesian(xlim = c(0, 10)) +
+  labs(
+    x = "Z-statistic", y = "Density") +
+  ama_theme()
+
+
+p_zstat_weight <- articles |>
+  ggplot(aes(x = z_stat)) +
+  
+  geom_density(aes(y = after_stat(density), colour = "Unweighted"), 
+               linetype = "solid",
+               linewidth = 1) +
+  
+  geom_density(aes(y = after_stat(density), weight = weight_art, colour = "By Article"),
+               linetype = "dashed",
+               linewidth = 1) +
+  
+  geom_density(aes(y = after_stat(density), weight = weight_tab, colour = "By Table"),
+               linetype = "dotted",
+               linewidth = 1) +
+  
+  geom_density(aes(y = after_stat(density), weight = weight_art_tab, colour = "By Article-Table"),
+               linetype = "longdash",
+               linewidth = 1) +
+  
+  scale_colour_manual(
+    name = "Scheme", 
+    values = c("Unweighted" = "green", "By Article" = "red", "By Table" = "blue", "By Article-Table" = "black")
+  ) +
+  
+  geom_vline(
+    xintercept = thresholds,
+    colour = "black",
+    linetype = "dashed",
+    linewidth = 1
+  ) +
+  
+  annotate(
+    "text",
+    x = c(1.645, 1.96, 2.58),
+    y = 0,
+    label = c("*", "**", "***"),
+    vjust = -1,
+    size = 5
+  ) + 
+  
+  coord_cartesian(xlim = c(0, 10)) +
+  
+  labs(
+    # title = "Z-stat By Weighting",
+    x = "Z-statistic",
+    y = "Density",
+    colour = "Weighting"
+  ) +
+  ama_theme(legend.position = "top")
+
+p_zstat_weight |> 
+  export_fig(
+    width = 10, 
+    height = 7, 
+    filename = "p_zstat_weight",
+    filepath = file.path(BUILD_OUT, "figures")
+  )
+```
+
+```{r}
+methods <- articles$method |> unique()
+
+for (i in methods){
+  articles |> 
+    filter(z_stat < 10) |> 
+    filter(method == i) |> 
+    plot_density(title = i) |> 
+    print()
+}
+
+
+do.call(grid.arrange, c(lapply(unique(articles$method), function(i) {
+  articles %>%
+    filter(z_stat < 10) |> 
+    filter(method == i) %>%
+    plot_density(title = i)
+}), ncol = 2)) |>
+  export_fig(
+    filename = "zstat_bymethod",
+    filepath = file.path(BUILD_OUT, "figures"),
+    height = 10,
+    width = 13
+  )
+```
+
+```{r}
+library(patchwork)
+
+methods_order <- c(setdiff(unique(articles$method), "RCT"), "RCT")
+p <-
+  setNames(lapply(
+    methods_order,
+    \(x) articles |> filter(z_stat < 10, method == x) |> plot_density(title = x)
+  ),
+  methods_order)
+
+
+
+zstat_bymethod <-
+  (p[[methods_order[1]]] + p[[methods_order[2]]]) /
+  (p[[methods_order[3]]] + p[[methods_order[4]]]) /
+  ((plot_spacer() + p[["RCT"]] + plot_spacer()) + plot_layout(widths = c(1, 2, 1)))
+
+
+zstat_bymethod |> 
+  export_fig(
+    filename = "zstat_bymethod",
+    filepath = file.path(BUILD_OUT, "figures"),
+    height = 10,
+    width = 13
+  )
+```
+
+```{r}
+# Create the plots for each method and arrange them in a grid
+plots <- lapply(unique(articles$method), function(i) {
+  data_filtered <- articles %>%
+    filter(z_stat < 10, method == i)
+  weight_filtered <- articles %>%
+    filter(z_stat < 10, method == i) %>%
+    pull(weight_art_tab)
+  
+  plot_density(data_filtered, title = i, weight = weight_filtered)
+})
+
+# Arrange the plots in a grid with 2 columns
+do.call(grid.arrange, c(plots, ncol = 2)) |> 
+
+  export_fig(
+    filename = "zstat_bymethod_weight",
+    filepath = file.path(BUILD_OUT, "figures"),
+    height = 10,
+    width = 13
+  )
+```
+
+```{r}
+library(patchwork)
+
+# Order, RCT last
+methods_order <- c("IV", "DID", "RD", "SC", "RCT")
+
+# Build and name plots
+plots <- lapply(methods_order, function(i) {
+  df_i <- dplyr::filter(articles, z_stat < 10, method == i)
+  plot_density(df_i, title = i, weight = df_i$weight_art_tab)
+})
+names(plots) <- methods_order
+
+# Two rows of two, then a centered RCT using spacers with wider middle
+zstat_bymethod_weight <-
+  (plots[[methods_order[1]]] + plots[[methods_order[2]]]) /
+  (plots[[methods_order[3]]] + plots[[methods_order[4]]]) /
+  ((plot_spacer() + plots[["RCT"]] + plot_spacer()) + plot_layout(widths = c(1, 2, 1)))
+
+# Export
+export_fig(
+  zstat_bymethod_weight,
+  filename = "zstat_bymethod_weight",
+  filepath  = file.path(BUILD_OUT, "figures"),
+  height = 10,
+  width  = 13
+)
+```
+
+```{r}
+grid.arrange(
+  articles |>
+    filter(year < 2006) |>
+    plot_density(title = "1989-2005"),
+  
+   articles |>
+    filter(year %in% 2006:2010) |>
+    plot_density(title = "2006-2010"),
+  
+  articles |>
+    filter(year %in% 2011:2015) |>
+    plot_density(title = "2011-2015"),
+  
+  articles |>
+    filter(year > 2015) |>
+    plot_density(title = "2016-2023"),
+  
+  ncol = 2
+) |> 
+  
+  export_fig(
+    filename = "zstat_overtime",
+    filepath = file.path(BUILD_OUT, "figures")
+  )
+```
+
+```{r}
+grid.arrange(
+  articles |>
+    filter(method == "DID") |>
+    filter(event_study_graph == 1) |>
+    plot_density(title = "With Event-Study Graph"), 
+  
+   articles |>
+    filter(method == "DID") |>
+    filter(event_study_graph == 0) |>
+    plot_density(title = "Without Event-Study Graph"), 
+  
+  ncol = 2
+) |> 
+  
+  export_fig(
+    filename = "zstat_did",
+    filepath = file.path(BUILD_OUT, "figures"), 
+    height = 6, 
+    width = 12
+  )
+```
+
+```{r}
+articles %>%
+  
+  filter(z_stat < 10) |> 
+  
+  group_by(method, article) %>%
+  summarize(tests_per_article = n()) %>%
+  group_by(method) %>%
+  summarize(average_tests_per_article = round(mean(tests_per_article), 0)) |> 
+  
+  rename(`Mean Test` = 2, Method = 1) |> 
+  # view()
+
+  export_tab(filename = "avg_test_per_method",
+                              caption = "Average Number of Tests per Method",
+                              table.placement = "H",
+                              filepath = file.path(BUILD_OUT, "tables"))
+```
+
+```{r}
+articles %>%
+  count(method) %>%
+  mutate(percentage = round((n / sum(n) * 100),0) ) |> 
+  # view()
+  rename_all(tools::toTitleCase) |>
+  export_tab(filename = "percent_per_method",
+                              caption = "Proportions of Tests per Method",
+                              filepath = file.path(BUILD_OUT, "tables"))
+```
+
+```{r}
+articles %>%
+  select(z_stat) |> 
+  na.omit() |> 
+  summarise(proportion = sum(z_stat > 10) / n()) %>%
+  # view()
+  pull(proportion)
+
+vec.iv <- articles |> filter(z_stat < 10) |> filter(method == "IV") |> pull(z_stat)
+
+vec.did <- articles |> filter(z_stat < 10) |> filter(method == "DID") |> pull(z_stat)
+
+vec.rd <- articles |> filter(z_stat < 10) |> filter(method == "RD") |> pull(z_stat)
+
+vec.sc <- articles |> filter(z_stat < 10) |> filter(method == "SC") |> pull(z_stat)
+
+vec.rct <- articles |> filter(z_stat < 10) |> filter(method == "RCT") |> pull(z_stat)
+
+# List of vectors
+vecs <- list(IV = vec.iv, DID = vec.did, RD = vec.rd, SC = vec.sc, RCT = vec.rct)
+
+# Function to perform KS test and extract p-value
+ks_test_p_value <- function(x, y) {
+  result <- ks.test(x, y)
+  result$p.value
+}
+
+# Create a matrix of KS test p-values
+ks_matrix <- cross_df(list(vec1 = names(vecs), vec2 = names(vecs))) %>%
+  mutate(
+    p_value = map2_dbl(vec1, vec2, ~ ks_test_p_value(vecs[[.x]], vecs[[.y]]))
+  ) %>%
+  pivot_wider(names_from = vec2, values_from = p_value)
+
+print(ks_matrix)
+
+lower_half <- ks_matrix |> 
+  nice_tab()
+lower_half[1, 3:5] <- NA
+lower_half[2, 4:5] <- NA
+lower_half[3, 5] <- NA
+
+lower_half |> 
+  export_tab(
+    filepath = file.path(BUILD_OUT, "tables"), 
+    filename = "ks",
+    table.placement = "H",
+    caption = "p-Value of the Kolmogorov-Smirnov Test Between Methods"
+  )
+```
+
+```{r}
+vec.iv <- articles |> filter(z_stat < 1.97 & z_stat > 1.64) |> filter(method == "IV") |> pull(z_stat)
+
+vec.did <- articles |> filter(z_stat < 1.97 & z_stat > 1.64) |> filter(method == "DID") |> pull(z_stat)
+
+vec.rd <- articles |> filter(z_stat < 1.97 & z_stat > 1.64) |> filter(method == "RD") |> pull(z_stat)
+
+vec.sc <- articles |> filter(z_stat < 1.97 & z_stat > 1.64) |> filter(method == "SC") |> pull(z_stat)
+
+# List of vectors
+vecs <- list(IV = vec.iv, DID = vec.did, RD = vec.rd, SC = vec.sc)
+
+# Function to perform KS test and extract p-value
+ks_test_p_value <- function(x, y) {
+  result <- ks.test(x, y)
+  result$p.value
+}
+
+# Create a matrix of KS test p-values
+ks_matrix <- cross_df(list(vec1 = names(vecs), vec2 = names(vecs))) %>%
+  mutate(
+    p_value = map2_dbl(vec1, vec2, ~ ks_test_p_value(vecs[[.x]], vecs[[.y]]))
+  ) %>%
+  pivot_wider(names_from = vec2, values_from = p_value)
+
+print(ks_matrix)
+
+lower_half <- ks_matrix |> 
+  nice_tab()
+lower_half[1, 3:5] <- NA
+lower_half[2, 4:5] <- NA
+lower_half[3, 5] <- NA
+
+lower_half |> 
+  export_tab(
+    filepath = file.path(BUILD_OUT, "tables"), 
+    filename = "ks_restrict",
+    table.placement = "H",
+    caption = "p-Value of the Kolmogorov-Smirnov Test Between Methods"
+  )
+```
+
+```{r}
+p_prop_overtime <- articles |>
+  select(article, year, method, journal) |>
+  unique() |>
+  
+  group_by(year, method) %>% # Group by year and method
+  summarise(n = n()) %>% # Count number of articles in each group
+  mutate(total = sum(n), # Calculate total articles per year
+         proportion = n / total) |>  # Calculate proportion of articles
+  
+  ungroup() |> 
+  ggplot(aes(
+    x = year,
+    y = proportion,
+    color = method,
+    # linetype = method
+  )) +
+  geom_line(size = 1.5)   +
+  # scale_linetype_manual(values = c(
+  #   "solid", 
+  #   # "dashed", 
+  #   # "dotted", 
+  #   "dotdash",
+  #   "longdash",
+  #   "twodash"
+  #   )) +
+  ama_theme() +
+  labs(
+    # title = "Proportion of Articles by Year and Method",
+    x = "Year",
+    y = "Proportion of Articles",
+    color = "Method",
+    linetype = "Method"                           # Add legend for line type
+  ) # + theme(legend.position = "bottom") 
+
+export_fig(
+  p_prop_overtime,
+  filename = "prop_overtime",
+  filepath = file.path(BUILD_OUT, "figures"),
+  height = 7,
+  width = 10
+)
+```
+
+```{r}
+p_raw_overtime <- articles |>
+  select(article, year, method, journal) |>
+  unique() |>
+  
+  group_by(year, method) %>% # Group by year and method
+  summarise(n = n()) %>% # Count number of articles in each group
+
+  
+  ungroup() |> 
+  ggplot(aes(
+    x = year,
+    y = n,
+    color = method,
+    # linetype = method
+  )) +
+  geom_line(size = 1.5)   +
+  # scale_linetype_manual(values = c(
+  #   "solid", 
+  #   # "dashed", 
+  #   # "dotted", 
+  #   "dotdash",
+  #   "longdash",
+  #   "twodash"
+  #   )) +
+  ama_theme() +
+  labs(
+    # title = "Proportion of Articles by Year and Method",
+    x = "Year",
+    y = "Number of Articles",
+    color = "Method",
+    linetype = "Method"                           # Add legend for line type
+  ) # + theme(legend.position = "bottom") 
+
+
+export_fig(
+  p_raw_overtime,
+  filename = "raw_overtime",
+  filepath = file.path(BUILD_OUT, "figures"),
+  height = 7,
+  width = 10
+)
+```
+
+```{r}
+p_prop_overtime_top <- articles |> 
+  select(article, year, method, journal_full) |> 
+  unique() |> 
+  filter(journal_full %in% top_journals) |> 
+  
+  group_by(year, method) %>%                      # Group by year and method
+  summarise(n = n()) %>%                          # Count number of articles in each group
+  mutate(total = sum(n),                          # Calculate total articles per year
+         proportion = n / total) %>%              # Calculate proportion of articles
+  
+  ungroup() |>
+  ggplot(aes(
+    x = year,
+    y = proportion,
+    color = method,
+    # linetype = method
+  )) +
+  geom_line(size = 1.5) +
+  ama_theme() +                                   
+  labs(
+    # title = "Proportion of Articles by Year and Method",
+    x = "Year",
+    y = "Proportion of Articles",
+    color = "Method",
+    linetype = "Method"                           # Add legend for line type
+  ) # + theme(legend.position = "bottom") 
+
+
+p_prop_overtime_top
+export_fig(p_prop_overtime_top,
+               filename = "prop_overtime_top",
+               filepath = file.path(BUILD_OUT, "figures"),
+               height = 7, width = 10)
+```
+
+```{r}
+p_z_stat_bymethod_one <- articles |>
+  select(z_stat, method) |>
+  filter(z_stat > 1 & z_stat < 3) |>
+  ggplot(aes(x = z_stat)) +
+  
+  geom_density(aes(y = ..density.., color = method),
+               linewidth = 1.5) +
+  geom_vline(
+    # xintercept = c(1.645, 1.96, 2.58),
+    xintercept = thresholds,
+    col = "black",
+    linetype = "dashed",
+    size = 1
+  ) +
+  annotate(
+    "text",
+    x = c(1.645, 1.96, 2.58),
+    y = 0,
+    label = c("*", "**", "***"),
+    vjust = -1,
+    size = 5
+  ) +
+  coord_cartesian(xlim = c(1, 3)) +
+  labs(x = "Z-statistic", y = "Density") +
+  ama_theme()
+
+
+export_fig(
+  p_z_stat_bymethod_one,
+  filename = "z_stat_bymethod_one",
+  filepath = file.path(BUILD_OUT, "figures"),
+  height = 7,
+  width = 10
+)
+```
+
+```{r}
+plot_method_solo <- function(method_name) {
+  articles %>%
+    mutate(solo_authored = if_else(solo_authored == 1, "Solo", "Multi")) |>
+    filter(method == method_name) %>%
+    ggplot(aes(x = z_stat, color = solo_authored)) +
+    geom_density(aes(y = ..density..), linewidth = 1.5) +
+    geom_vline(
+      # xintercept = c(1.645, 1.96, 2.58),
+      xintercept = thresholds,
+      color = "black",
+      linetype = "dashed",
+      size = 1
+    ) +
+    annotate(
+      "text",
+      x = c(1.645, 1.96, 2.58),
+      y = 0,
+      label = c("*", "**", "***"),
+      vjust = -1,
+      size = 5
+    ) +
+    coord_cartesian(xlim = c(0, 10)) +
+    labs(title = method_name, x = "Z-statistic", y = "Density") +
+    guides(color = guide_legend(title = NULL)) +
+    ama_theme()
+}
+
+export_fig(
+  do.call(grid.arrange, c(lapply(
+    methods, plot_method_solo
+  ), ncol = 2)),
+  filename = "z_stat_bymethod_solo",
+  filepath = file.path(BUILD_OUT, "figures"),
+  height = 20,
+  width = 15
+)
+```

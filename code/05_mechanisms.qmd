@@ -1,0 +1,1374 @@
+---
+title: "Mechanisms"
+subtitle: "Section 5.4 -- Figures 6-9, Tables 7 and 8, Tables EC.13-EC.16"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# What this file produces
+
+| Output | Exhibit |
+|---|---|
+| `tables/method_significance.tex` | Table EC.13 |
+| `tables/within_paper_method_summary.tex` | Table EC.14 |
+| `tables/mixed_results_05.tex` | Table EC.15 |
+| `tables/fe_model.tex` | Table EC.16 |
+| `figures/sig_rate_by_method.*` | Figure EC.6 |
+| `figures/fstat/*` | Figures 6 and 7 |
+| `tables/freq_tab_fstat.tex` | Table 7 |
+| `figures/p_iv_adj_main.*` | Figure 8 |
+| `figures/rct_n.*`, `figures/rct_est.*` | Figure 9 |
+| `tables/diagnostics.tex` | Table 8 |
+| `tables/tier_analysis.tex` | not reported |
+
+Section 5.4 asks where the bunching comes from. Three mechanisms are examined in
+turn: articles that report several identification strategies at once
+(Section 5.4.1), the first-stage F-statistics of IV papers (Sections 5.4.2 and
+5.4.3), and heterogeneity across RCTs by realised sample size (Section 5.4.4).
+
+# Setup
+
+Every file in this package is self-contained: it loads `00_setup.R`, the
+third-party code, and the analysis data, then produces its own outputs. You
+can render them in any order, or render just the one covering the section of
+the paper you care about.
+
+```{r setup}
+#| message: false
+#| warning: false
+
+## Paths, packages, seed, and the table/figure export helpers.
+## Works whether the working directory is code/ (Quarto's default when
+## rendering this file) or the package root.
+if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code", "00_setup.R"))
+```
+
+```{r}
+## Third-party code shipped with this package -- see NOTICE.md for provenance.
+##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
+source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
+
+## Set to TRUE to regenerate the cached intermediate results in
+## data/precomputed/ (z-curve bootstraps, the Elliott et al. tests). These take
+## hours. With RUN_EXPENSIVE = FALSE the shipped cached results are used and
+## every table and figure in the paper still reproduces.
+RUN_EXPENSIVE <- FALSE
+CACHE_DIR     <- if (RUN_EXPENSIVE) DERIVED_DIR else PRECOMP_DIR
+
+## p-curve app writes its input and output files here
+PCURVE_DIR <- file.path(OUTPUT_DIR, "pcurve")
+if (!dir.exists(PCURVE_DIR)) dir.create(PCURVE_DIR, recursive = TRUE)
+```
+
+```{r}
+## Analysis data. See docs/CODEBOOK.md for variable definitions.
+##   articles           : one row per reported statistical test  (7,516 x 72)
+##   articles_author_lv : test x author                          (24,175 x 76)
+articles <- load_articles()
+
+articles_author_lv <- load_articles_author_lv()
+```
+
+Analysis constants shared across every file: the three significance levels the
+paper works at, the caliper/randomisation window half-widths, and the method
+list. They are defined once here so each file runs from a clean session.
+
+```{r}
+percents   <- c(10, 5, 1)
+methods    <- unique(articles$method)
+thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
+deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
+```
+
+`articles_p` is `articles` with the reported p-value filled in from the
+z-statistic wherever it was not reported directly. Several sections work from
+it, so it is derived once here.
+
+```{r}
+z_to_p <- function(z_value, side) {
+  if (side == 2) {
+    p_value <- 2 * (1 - pnorm(abs(z_value)))
+  } else {
+    p_value <- 1 - pnorm(z_value)
+  }
+  return(p_value)
+}
+
+articles_p <- articles %>%
+  mutate(`p-value` = ifelse(is.na(`p-value`), mapply(z_to_p, z_stat, side), `p-value`))
+```
+
+## Within-Article Multiple Methods
+
+```{r}
+article_mul_med <- articles |> 
+  select(method, article) |> 
+  unique() |>
+  group_by(article) |> 
+  filter(n() > 1) |> 
+  ungroup() |> 
+  arrange(article)
+
+articles_mul_med <-  articles |> 
+  filter(z_stat < 10) |> 
+  inner_join(article_mul_med, by = join_by(method, article)) |> 
+  
+  # Calculate z_stat if not present (from mu and sd)
+  mutate(
+    z_stat = ifelse(is.na(z_stat) & !is.na(mu) & !is.na(sd), 
+                    mu / sd, z_stat),
+    # Create significance indicators at different thresholds
+    sig_05 = abs(z_stat) >= qnorm(0.975),      # p < 0.05
+    sig_01 = abs(z_stat) >= qnorm(0.995),     # p < 0.01
+    sig_10 = abs(z_stat) >= qnorm(0.95),     # p < 0.10
+    # Calculate actual p-values from z-stats
+    p_value_calc = 2 * (1 - pnorm(abs(z_stat)))
+    
+  )
+
+# Within-Paper Method Comparison Analysis
+# Comparing statistical significance across methods within papers
+
+library(tidyverse)
+library(lme4)        # for mixed effects models
+library(broom)       # for tidy model output
+library(fixest)      # for fixed effects models (alternative)
+
+
+print(paste("Data includes", n_distinct(articles_mul_med$article), "papers with multiple methods"))
+print(paste("Total specifications:", nrow(articles_mul_med)))
+
+## Three different sample sizes appear in this section; they are printed here so
+## every N in Section 5.4 of the paper is traceable to a line of code.
+##
+##   descriptive set (Tables 7 and 8)      56 papers, 1,045 specifications
+##   mixed effects model (Table 9)         55 papers, 1,031 specifications
+##                                         (drops rows with missing `obs`)
+##   paper fixed effects model (Table 10)  48 papers,   991 specifications
+##                                         (additionally drops papers with no
+##                                          within-paper variation in sig_05)
+##
+## The paper's sentence "the 56 papers ... encompassing 991 individual
+## specifications" pairs the descriptive paper count with the fixed-effects
+## specification count. The 991 belong to the 48 papers that survive the
+## within-variation restriction; the 56 papers contribute 1,045 specifications.
+
+.fe_data_preview <- articles_mul_med |>
+  dplyr::group_by(article) |>
+  dplyr::filter(var(sig_05, na.rm = TRUE) > 0, dplyr::n() > 1) |>
+  dplyr::ungroup()
+
+print(data.frame(
+  sample = c("descriptive (Tables 7-8)", "mixed effects (Table 9)",
+             "paper fixed effects (Table 10)"),
+  papers = c(dplyr::n_distinct(articles_mul_med$article),
+             dplyr::n_distinct(articles_mul_med$article[!is.na(articles_mul_med$obs)]),
+             dplyr::n_distinct(.fe_data_preview$article[!is.na(.fe_data_preview$obs)])),
+  specifications = c(nrow(articles_mul_med),
+                     sum(!is.na(articles_mul_med$obs)),
+                     sum(!is.na(.fe_data_preview$obs)))
+))
+
+# 1. DESCRIPTIVE ANALYSIS
+# Method distribution
+method_summary <- articles_mul_med %>%
+  count(method, sort = TRUE)
+print("Method frequency:")
+print(method_summary)
+
+# Significance rates by method across all papers
+method_significance <- articles_mul_med %>%
+  group_by(method) %>%
+  summarise(
+    n_specs = n(),
+    n_papers = n_distinct(article),
+    sig_rate_05 = mean(sig_05, na.rm = TRUE),
+    sig_rate_01 = mean(sig_01, na.rm = TRUE),
+    sig_rate_10 = mean(sig_10, na.rm = TRUE),
+    mean_z_stat = mean(abs(z_stat), na.rm = TRUE),
+    mean_obs = mean(obs, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(sig_rate_05))
+
+print("Significance rates by method (across all papers):")
+print(method_significance)
+
+
+method_significance |> 
+  select(method, contains('sig'), mean_z_stat) |> 
+    rename(
+    Method = method,
+    `Sig. Rate (0.05)` = sig_rate_05,
+    `Sig. Rate (0.01)` = sig_rate_01,
+    `Sig. Rate (0.10)` = sig_rate_10,
+    `Mean Z-Stat` = mean_z_stat
+  ) |> 
+  export_tab(filename = "method_significance",
+                              filepath = file.path(OUTPUT_DIR, "tables"), 
+                              caption = "Cross-Paper Analysis")
+
+# 2. WITHIN-PAPER METHOD COMPARISONS
+# Calculate significance rates by method within each paper
+within_paper_summary <- articles_mul_med %>%
+  group_by(article, method) %>%
+  summarise(
+    n_specs = n(),
+    sig_rate_05 = mean(sig_05, na.rm = TRUE),
+    sig_rate_01 = mean(sig_01, na.rm = TRUE),
+    mean_z_stat = mean(abs(z_stat), na.rm = TRUE),
+    year = first(year),
+    journal = first(journal),
+    .groups = "drop"
+  ) %>%
+  # Only keep papers with multiple methods
+  group_by(article) %>%
+  filter(n_distinct(method) > 1) %>%
+  ungroup()
+
+# Summary of within-paper method differences
+within_paper_method_summary <- within_paper_summary %>%
+  group_by(method) %>%
+  summarise(
+    papers = n_distinct(article),
+    mean_sig_rate_05 = mean(sig_rate_05, na.rm = TRUE),
+    se_sig_rate_05 = sd(sig_rate_05, na.rm = TRUE) / sqrt(n()),
+    mean_z_stat = mean(mean_z_stat, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(mean_sig_rate_05))
+
+print("Within-paper significance rates by method:")
+print(within_paper_method_summary)
+
+within_paper_method_summary |> 
+  select(method, contains('sig'), mean_z_stat) |> 
+    rename(
+    Method = method,
+    `Mean Sig. Rate (0.05)` = mean_sig_rate_05,
+    `SE Sig. Rate (0.05)` = se_sig_rate_05,
+    `Mean Z-Stat` = mean_z_stat
+  ) |> 
+  export_tab(filename = "within_paper_method_summary",
+                              filepath = file.path(OUTPUT_DIR, "tables"), 
+                              caption = "Within-Paper Analysis")
+
+# # 3. PAIRWISE METHOD COMPARISONS
+# # Find most common method pairs within papers
+# method_pairs <- articles_mul_med %>%
+#   group_by(article) %>%
+#   summarise(methods = paste(sort(unique(method)), collapse = "-"), .groups = "drop") %>%
+#   count(methods, sort = TRUE)
+# 
+# print("Most common method combinations:")
+# print(method_pairs)
+# 
+# # Focus on DID vs IV comparison (most common methods)
+# did_iv_comparison <- articles_mul_med %>%
+#   filter(method %in% c("DID", "IV")) %>%
+#   group_by(article) %>%
+#   filter(n_distinct(method) == 2) %>%  # Papers with both DID and IV
+#   group_by(article, method) %>%
+#   summarise(sig_rate_05 = mean(sig_05, na.rm = TRUE), .groups = "drop") %>%
+#   pivot_wider(names_from = method, values_from = sig_rate_05, names_prefix = "sig_") %>%
+#   filter(!is.na(sig_DID) & !is.na(sig_IV))
+# 
+# if(nrow(did_iv_comparison) > 0) {
+#   paired_test <- t.test(did_iv_comparison$sig_DID, did_iv_comparison$sig_IV, paired = TRUE)
+#   print("Paired t-test for DID vs IV significance rates:")
+#   print(paired_test)
+# 
+#   print(paste("Mean difference (DID - IV):", round(mean(did_iv_comparison$sig_DID - did_iv_comparison$sig_IV), 3)))
+# }
+# 
+# # Get most common method pair (only pairs, exclude triples)
+# most_common_pair <- method_pairs %>%
+#   slice_max(n, n = 1) %>%
+#   separate(methods, into = c("method1", "method2", "method3"), fill = "right", remove = FALSE) %>%
+#   filter(!is.na(method1) & !is.na(method2) & is.na(method3))
+# 
+# # Paired comparison for most common pair
+# if(nrow(most_common_pair) > 0) {
+#   method1_name <- most_common_pair$method1[1]
+#   method2_name <- most_common_pair$method2[1]
+# 
+#   paired_data <- articles_mul_med %>%
+#     filter(method %in% c(method1_name, method2_name)) %>%
+#     group_by(article, method) %>%
+#     summarise(
+#       sig_05 = mean(sig_05, na.rm = TRUE),
+#       mean_z = mean(abs(z_stat), na.rm = TRUE),
+#       .groups = "drop"
+#     ) %>%
+#     pivot_wider(
+#       names_from = method,
+#       values_from = c(sig_05, mean_z),
+#       names_sep = "_"
+#     ) %>%
+#     filter(!is.na(get(paste0("sig_05_", method1_name))) &
+#              !is.na(get(paste0("sig_05_", method2_name))))
+# 
+#   if(nrow(paired_data) > 0) {
+#     # Paired t-test for significance rates
+#     sig_diff <- paired_data[[paste0("sig_05_", method1_name)]] -
+#       paired_data[[paste0("sig_05_", method2_name)]]
+# 
+#     paired_test <- t.test(sig_diff)
+#     print(paste("Paired t-test for", method1_name, "vs", method2_name, ":"))
+#     print(paired_test)
+#   }
+# }
+
+# 4. MIXED EFFECTS MODELS
+# Model significance as function of method with paper random effects
+
+# 5% significance threshold
+mixed_model_05 <- glmer(
+  sig_05 ~ method + log(obs) + (1 | article),
+  data = articles_mul_med,
+  family = binomial,
+  control = glmerControl(optimizer = "bobyqa", calc.derivs = FALSE)
+)
+
+print("Mixed effects logistic regression (p < 0.05):")
+print(summary(mixed_model_05))
+
+# Extract results
+mixed_results_05 <- broom.mixed::tidy(mixed_model_05, effects = "fixed") %>%
+  mutate(
+    odds_ratio = exp(estimate),
+    or_lower = exp(estimate - 1.96 * std.error),
+    or_upper = exp(estimate + 1.96 * std.error)
+  ) %>%
+  filter(str_detect(term, "method"))
+
+print("Odds ratios for methods (relative to reference):")
+print(mixed_results_05[, c("term", "odds_ratio", "or_lower", "or_upper", "p.value")])
+
+
+mixed_results_05 |> 
+  mutate(
+    estimate     = round(estimate, 2),
+    std.error    = round(std.error, 2),
+    statistic    = round(statistic, 2),
+    p.value      = ifelse(p.value < 0.001, "<0.001", round(p.value, 3)),
+    odds_ratio   = round(odds_ratio, 2),
+    or_lower     = round(or_lower, 2),
+    or_upper     = round(or_upper, 2)
+  ) %>%
+  
+   mutate(
+    Term       = str_remove(term, "^method"),   # remove "method" prefix
+    `Odds Ratio` = round(odds_ratio, 2)
+    # `P-Value`   = ifelse(p.value < 0.001, "<0.001", round(p.value, 3))
+  ) %>%
+  
+  rename(
+    Effect       = effect,
+    # Term         = term,
+    Estimate     = estimate,
+    `Std. Error` = std.error,
+    `Z-Statistic`= statistic,
+    `P-Value`    = p.value,
+    # `Odds Ratio` = odds_ratio,
+    `OR Lower`   = or_lower,
+    `OR Upper`   = or_upper
+  ) |> 
+  
+  select(Term, `Odds Ratio`, `OR Lower`, `OR Upper`, `P-Value`) |> 
+  
+  # view()
+  export_tab(filename = "mixed_results_05",
+                              filepath = file.path(OUTPUT_DIR, "tables"), 
+                              caption = "Mixed Effects Logistic Regression Results")
+
+# 5. FIXED EFFECTS MODEL
+# Using paper fixed effects (only papers with variation in significance)
+fe_data <- articles_mul_med %>%
+  group_by(article) %>%
+  filter(var(sig_05, na.rm = TRUE) > 0, n() > 1) %>%  # papers with variation
+  ungroup()
+
+if(nrow(fe_data) > 0) {
+  fe_model <- feols(
+    sig_05 ~ method + log(obs) | article,
+    data = fe_data,
+    se = "cluster",
+    cluster = "article"
+  )
+  
+  print("Fixed effects model results:")
+  print(summary(fe_model))
+}
+
+etable(
+  fe_model,
+  title = "Fixed Effects Linear Probability Regression Results",
+  file = file.path(OUTPUT_DIR, "tables", "fe_model.tex"),
+  dict = c(
+    "methodIV" = "IV",
+    "methodRCT" = "RCT",
+    "methodRD" = "RD",
+    "methodSC" = "SC",
+    "log(obs)" = "Log(Observations)", 
+    "article" = "Article", 
+    "sig_05" = "Sig. Rate (0.05)"
+  ),
+  digits =3, 
+  digits.stats = 2
+) 
+
+# 6. ANALYSIS BY YEAR AND JOURNAL TIER
+# Add journal tier (you may want to customize this)
+# journal_tiers <- articles_mul_med %>%
+#   count(journal, sort = TRUE) %>%
+#   mutate(
+#     tier = case_when(
+#       n >= quantile(n, 0.8) ~ "Top",
+#       n >= quantile(n, 0.5) ~ "Mid",
+#       TRUE ~ "Other"
+#     )
+#   ) %>%
+#   select(journal, tier)
+
+journal_tiers <- data.frame(journal = c("ISR", "MS", "MISQ", "JMIS", "JAIS"), tier = c("Top", "Top", "Top", "Non-Top", "Non-Top"))
+
+data_with_tiers <- articles_mul_med %>%
+  left_join(journal_tiers, by = "journal")
+
+# Method effects by journal tier
+tier_analysis <- data_with_tiers %>%
+  group_by(tier, method) %>%
+  summarise(
+    sig_rate_05 = mean(sig_05, na.rm = TRUE),
+    n_papers = n_distinct(article),
+    .groups = "drop"
+  ) %>%
+  filter(n_papers >= 5)  |> # Only methods with sufficient observations
+  arrange(desc(tier)) |> 
+  select(-c(n_papers)) |> 
+  rename(Tier = tier, Method = method, `Sig. Rate (0.05)` = sig_rate_05)
+
+print("Significance rates by method and journal tier:")
+print(tier_analysis)
+tier_analysis |> 
+  export_tab(filename = "tier_analysis",
+                              filepath = file.path(OUTPUT_DIR, "tables"), 
+                              caption = "Publication Venue Analysis")
+
+
+# 7. VISUALIZATION
+library(ggplot2)
+
+# Plot 1: Significance rates by method
+p1 <- within_paper_summary %>%
+  ggplot(aes(x = reorder(method, sig_rate_05), y = sig_rate_05)) +
+  geom_boxplot() +
+  geom_jitter(alpha = 0.3, width = 0.2) +
+  coord_flip() +
+  labs(
+    title = "Distribution of Significance Rates by Method",
+    subtitle = "Within-paper comparisons (p < 0.05)",
+    x = "Method",
+    y = "Significance Rate (within paper)"
+  ) +
+  theme_minimal()
+
+print(p1)
+
+p1 |> 
+  export_fig(filename = "sig_rate_by_method", filepath = file.path(OUTPUT_DIR, "figures"))
+
+
+# 8. EXPORT RESULTS
+results_summary <- list(
+  method_significance = method_significance,
+  within_paper_method_summary = within_paper_method_summary,
+  mixed_model_results = mixed_results_05,
+  fe_model_summary = if(exists("fe_model")) summary(fe_model) else "No variation in some papers",
+  tier_analysis = tier_analysis
+)
+
+# Save key results
+# write_csv(method_significance, "method_significance_summary.csv")
+# write_csv(within_paper_summary, "within_paper_method_comparison.csv")
+
+print("Analysis complete. Key findings:")
+print(paste("- Analyzed", n_distinct(articles_mul_med$article), "papers with multiple methods"))
+print(paste("- Found", n_distinct(articles_mul_med$method), "different methods"))
+print("- Results show variation in significance rates across methods within papers")
+```
+
+
+# Excess Tests
+
+> basically, we can't use the excess test because the density of the distribution is bounded within 1. 
+>
+> and can't use the distortion by Andrews and Kasy (2019) because we don't have independence between mu and sigma one reason is that these two (coefficient and standard error) can be scaled by the same factor, and they can correlate with invalidate the assumption by AK 2019. 
+>
+> Also see comments from: "Comment on"Star Wars: The Empirics Strike Back" Basically, they said the decomposition is untrustworthy and we can't have the ground truth of no publication bias distribution.
+>
+> "https://datacolada.org/91" Basically saying that the assumed distribution without any publication bias is not known since the combination of multiple t-distribution is not a t distribution of a mixture distribution.
+
+calibrating the degree of freedom and non-centrality parameter for the t-distribution so that within the range of $z > 5$, you have identical tails.
+
+degree of freedom is optimize in steps of 1, ranging from 0 to 10. non-centrality parameter is optimized in steps of .01, ranging 0 to 4.
+
+we minimize the difference in the z \> 5 mass of the observed distribution and the expected distribution.
+
+```{r, eval = FALSE}
+# Initialize a data frame to store the results
+res_opt <-
+  data.frame(
+    df = integer(),
+    ncp = double(),
+    method = character(),
+    abs_diff = double()
+    # abs_diff5 = double(),
+    # abs_diff6 = double(),
+    # abs_diff7 = double(),
+    # abs_diff8 = double(),
+    # abs_diff9 = double()
+  )
+
+# Define the range for df and ncp
+df_range <- 1:5
+ncp_range <- seq(0, 4, by = 0.01)
+
+# Triple nested loop to iterate over df, ncp, and methods
+for (method in methods) {
+  # Assuming you have a data frame 'articles' from which to pull dist_emp data for each method
+  dist_emp <- articles %>% 
+              filter(method == method) %>%  # filter by current method in the loop
+              select(z_stat) %>% 
+              filter(z_stat < 10) %>%
+              pull()
+
+  # Create empirical CDF from dist_emp
+  dist_ecdf_emp <- ecdf(dist_emp)
+  
+  # mass_emp5 <- dist_ecdf_emp(6) - dist_ecdf_emp(5)
+  # mass_emp6 <- dist_ecdf_emp(7) - dist_ecdf_emp(6)
+  # mass_emp7 <- dist_ecdf_emp(8) - dist_ecdf_emp(7)
+  # mass_emp8 <- dist_ecdf_emp(9) - dist_ecdf_emp(8)
+  # mass_emp9 <- dist_ecdf_emp(10) - dist_ecdf_emp(9)
+  
+  mass_emp <- dist_ecdf_emp(10) - dist_ecdf_emp(5)
+  # mass_emp <- 1 - dist_ecdf_emp(5)  # Mass from 5 to infinity
+  
+
+  for (df in df_range) {
+    for (ncp in ncp_range) {
+      # Generate theoretical distribution
+      dist_theo <- rt(100000, df = df, ncp = ncp)
+      dist_ecdf_theo <- ecdf(dist_theo)
+      
+      # mass_theo5 <- dist_ecdf_theo(6) - dist_ecdf_theo(5)
+      # mass_theo6 <- dist_ecdf_theo(7) - dist_ecdf_theo(6)
+      # mass_theo7 <- dist_ecdf_theo(8) - dist_ecdf_theo(7)
+      # mass_theo8 <- dist_ecdf_theo(9) - dist_ecdf_theo(8)
+      # mass_theo9 <- dist_ecdf_theo(10) - dist_ecdf_theo(9)
+      
+      mass_theo <- dist_ecdf_theo(10) - dist_ecdf_theo(5)
+      # mass_theo <- 1 - dist_ecdf_theo(5)  # Mass from 5 to infinity
+
+      # Calculate the absolute difference between empirical and theoretical mass
+      abs_diff <- abs(mass_emp - mass_theo)
+      # abs_diff5 <- abs(mass_emp5 - mass_theo5) 
+      # abs_diff6 <- abs(mass_emp6 - mass_theo6) 
+      # abs_diff7 <- abs(mass_emp7 - mass_theo7) 
+      # abs_diff8 <- abs(mass_emp8 - mass_theo8) 
+      # abs_diff9 <- abs(mass_emp9 - mass_theo9) 
+
+      # Store the results
+      res_opt <- rbind(res_opt,
+                       data.frame(
+                         df = df,
+                         ncp = ncp,
+                         method = method,
+                         abs_diff = abs_diff
+                         # abs_diff5 = abs_diff5,
+                         # abs_diff6 = abs_diff6,
+                         # abs_diff7 = abs_diff7,
+                         # abs_diff8 = abs_diff8,
+                         # abs_diff9 = abs_diff9
+                       ))
+    }
+  }
+}
+
+# Print or inspect the results data frame
+print(head(res_opt))
+
+```
+
+```{r, eval = FALSE}
+res_opt_best <- res_opt |> 
+  group_by(method) |> 
+  slice_min(abs_diff) |> 
+  ungroup() |> 
+  
+  group_by(method) |> 
+  slice_min(df) |> 
+  ungroup()
+
+
+
+# res_opt_best <- res_opt |> 
+#   group_by(method) |> 
+#   slice_min(abs_diff5, n = 30) |> 
+#   ungroup() |> 
+#   
+#   group_by(method) |> 
+#   slice_min(abs_diff6, n = 20) |> 
+#   ungroup() |> 
+#   
+#   group_by(method) |> 
+#   slice_min(abs_diff7, n = 15) |> 
+#   ungroup() |> 
+#   
+#   group_by(method) |> 
+#   slice_min(abs_diff8, n = 10) |> 
+#   ungroup() |> 
+#   
+#   group_by(method) |> 
+#   slice_min(abs_diff9, n = 1) |> 
+#   ungroup() |> 
+#   
+#   group_by(method) |> 
+#   slice_min(df) |> 
+#   ungroup()
+
+
+
+# check with brodeur 2020 paper
+res_opt_best <- res_opt |>
+  filter(df == 2) |>
+  group_by(method) |>
+  slice_min(abs_diff)
+
+res_opt_best |> 
+  nice_tab(5)
+```
+
+```{r, eval = FALSE}
+# Preparing the list to store plots
+res_excess_plot <- list()
+
+# Loop over methods
+for (method_use in methods) {
+  # Filter the articles for the current method
+  data_empirical <- articles %>%
+    filter(method == method_use) |> 
+    filter(z_stat < 10)
+  
+  # Get parameters for theoretical distribution generation
+  df_value <- res_opt_best %>%
+    filter(method == method_use) %>%
+    pull(df) %>%
+    unique()  # Ensure single value
+  
+  ncp_value <- res_opt_best %>%
+    filter(method == method_use) %>%
+    pull(ncp) %>%
+    unique()  # Ensure single value
+  
+  # Generate theoretical distribution if parameters are clearly defined
+  if (length(df_value) == 1 && length(ncp_value) == 1) {
+    theoretical_data <-
+      rt(nrow(data_empirical), df = df_value, ncp = ncp_value)
+  } else {
+    stop("Error: Multiple or no values for df or ncp for method",
+         method_use)
+  }
+  
+  # Create the plot
+  res_plot <- ggplot(data_empirical, aes(x = z_stat)) +
+    geom_density(aes(y = ..density..),
+                 col = "red",
+                 linewidth = 1.5) +
+    geom_density(
+      data = data.frame(z_stat = theoretical_data),
+      aes(x = z_stat, y = ..density..),
+      color = "blue",
+      linetype = "dotted",
+      size = 1
+    ) +
+    geom_vline(
+      # xintercept = c(1.645, 1.96, 2.58),
+      xintercept = thresholds,
+      col = "black",
+      linetype = "dashed",
+      size = 1
+    ) +
+    annotate(
+      "text",
+      x = c(1.645, 1.96, 2.58),
+      y = 0,
+      label = c("*", "**", "***"),
+      vjust = -1,
+      size = 5
+    ) +
+    coord_cartesian(xlim = c(0, 10)) +
+    labs(
+      # title = method_use, 
+      title = paste0(method_use, " t~(", df_value, ", ", ncp_value, ")"),
+      
+      x = "Z-statistic", y = "Density") +
+    ama_theme()  
+  
+  # Store plot in list
+  res_excess_plot[[method_use]] <- res_plot
+}
+res_excess_plot
+```
+
+```{r}
+cor_df <- articles |> 
+  select(mu, sd) |> 
+  na.omit() |> 
+  mutate(log_sd = log(sd),
+         log_ab_mu = log(abs(mu))) |> 
+  select(contains("log")) |> 
+  filter(log_sd != -Inf,
+         log_ab_mu != -Inf) 
+
+cor.test(cor_df$log_sd, cor_df$log_ab_mu)
+```
+
+Since the correlation between standard error and coefficient estimates is high and significant, this violate the crucial independence assumption of Andrews and Kasy (2019) test.
+
+# F-statistics
+
+percentage of F-statistics in our sample
+
+```{r}
+articles |>
+  filter(method == "IV") |>
+  group_by(method, article) |> slice(1) |>
+  select(method, article, journal_full, z_stat, `fstat_iv (1st stage)`, `Kleibergen-Paap rk Wald F`) |>
+  mutate(exist = if_else(!is.na(`fstat_iv (1st stage)`) | !is.na(`Kleibergen-Paap rk Wald F`), 1, 0)) |>
+  
+  pull(exist) |>
+  mean()
+```
+
+```{r}
+df_f <- articles |>
+  filter(method == "IV") |>
+  select(method,
+         article,
+         journal_full,
+         z_stat,
+         `fstat_iv (1st stage)`,
+         fstat_iv_table, 
+         `Kleibergen-Paap rk Wald F`) |>
+  
+  
+  rename(fstat = `fstat_iv (1st stage)`) |>
+  mutate(fstat = as.numeric(fstat))
+```
+
+```{r}
+p_f <- df_f |>
+  filter(!is.na(fstat)) |> 
+  filter(fstat < 50) |> 
+  ggplot(aes(x = fstat)) +
+  geom_histogram(
+    aes(y = ..density..),
+    binwidth = 2,
+    fill = "grey",
+    boundary = 0
+  ) +
+  geom_density(aes(y = ..density..),
+               col = "red",
+               linewidth = 1) +
+  geom_vline(
+    xintercept = 10,
+    col = "black",
+    linetype = "dashed",
+    size = 1
+  ) +
+  coord_cartesian(xlim = c(0, 50)) +
+  labs(title = "", x = "F-statistic", y = "Density") +
+  ama_theme()
+
+p_f |> 
+  export_fig(
+    filename = "f_stat",
+    filepath = file.path(OUTPUT_DIR, "figures", "fstat"),
+    height = 10,
+    width = 10
+  )
+```
+
+```{r}
+median_fstat <- median(df_f |> filter(fstat < 500) |> pull(fstat), na.rm = T)
+```
+
+```{r}
+plot_density <- function(data, title = NULL) {
+  ggplot_obj <- data |>
+    ggplot(aes(x = z_stat)) +
+    geom_histogram(
+      aes(y = ..density..),
+      binwidth = 0.10,
+      fill = "grey",
+      boundary = 0
+    ) +
+    geom_density(aes(y = ..density..),
+                 col = "red",
+                 linewidth = 1.5) +
+    geom_vline(
+      # xintercept = c(1.645, 1.96, 2.58),
+      xintercept = thresholds,
+      col = "black",
+      linetype = "dashed",
+      size = 1
+    ) +
+    annotate(
+      "text",
+      x = c(1.645, 1.96, 2.58),
+      y = 0,
+      label = c("*", "**", "***"),
+      vjust = -1,
+      size = 5
+    ) + 
+    coord_cartesian(xlim = c(0, 10)) +
+    labs(title = title, x = "Z-statistic", y = "Density") +
+    ama_theme()
+  
+  return(ggplot_obj)
+}
+```
+
+```{r}
+grid.arrange(
+  df_f |>
+    filter(fstat < median_fstat) |>
+    filter(z_stat < 10) |>
+    plot_density(title = "F < Median"),
+  
+  df_f |>
+    filter(fstat >= median_fstat) |>
+     # filter(fstat < 50) |>
+    filter(z_stat < 10) |>
+    plot_density(title = "F > Median"),
+  ncol = 2,
+  nrow = 1#,
+  # layout_matrix = rbind(c(1, 1), c(2, 3))
+) |> 
+  
+  export_fig(
+    filename = "fstat_zstat",
+    filepath = file.path(OUTPUT_DIR, "figures", "fstat"),
+    height = 6,
+    width = 12
+  )
+```
+
+```{r}
+# view(df_f)
+
+df_f |> 
+  filter(fstat < 50) |> 
+  nrow()
+
+
+df_f |> 
+  filter(fstat < 10) |> 
+  nrow()
+
+# percentage less than 10
+df_f |> 
+  filter(fstat < 10) |> 
+  nrow() / (df_f |> 
+  filter(fstat < 50) |> 
+  nrow()
+)
+```
+
+## Recover valid t-ratio
+
+Please fix this:
+
+We include in the second column F-statistics that were actually reported by authors as the "Kleibergen-Paap" ---henceforth, KP---statistic from Kleibergen and Paap (2006), rather than as an F-statistic. As noted in Andrews, Stock and Sun (2019), in the case of a single endogenous-regressor with single instrument, KP = F. In our sample, about 39 percent (weighted) of the F statistics in the second column were reported as KP statistics.
+
+How many parps in IV
+
+```{r}
+articles |> 
+  filter(method == "IV") |> 
+  select(article) |> 
+  unique() |> 
+  # nrow() |> 
+  print()
+```
+
+How many cite AR(1949) and Lee(2022)
+
+```{r}
+articles |> 
+    select(article, `Anderson and Rubin (1949)`) |> 
+    unique() |> 
+    na.omit() |> 
+    select(where(is.numeric)) |> 
+    summarise(across(everything(), ~ round(mean(.x, na.rm = TRUE), 4))) |>   # Calculate mean, ignoring NAs
+
+  print()
+```
+
+Percentage of tests with F \< 142.6
+
+```{r}
+articles |> 
+    select(article, `fstat_iv (1st stage)`) |>
+  mutate(`fstat_iv (1st stage)` = as.numeric(`fstat_iv (1st stage)`)) |> 
+  na.omit() |> 
+  group_by(article) |> 
+  slice_min(`fstat_iv (1st stage)`) |> 
+  slice(1) |> 
+  ungroup() |> 
+  mutate(less1426 = if_else(`fstat_iv (1st stage)` < 142.6, 1, 0)) |> 
+  pull(less1426) |> 
+  mean()
+```
+
+Basically, need to subset only those that are just-identified
+
+The share reported in the paper -- **96.65% of the 209 IV articles are
+just-identified** -- is a share of *articles*, so the denominator is the number
+of distinct articles.
+
+One article, `belo2016spillovers`, is coded inconsistently: it carries both
+`TRUE` and `FALSE` on `just-identified (1)` across its rows. `unique()` on the
+`(article, just-identified)` pair therefore returns 210 rows for 209 articles,
+and dividing by `nrow()` understates the share (202/210 = 96.19%). Counting
+distinct articles gives the published 202/209 = 96.65%.
+
+```{r percentage of just-identified model}
+just_id <- articles |>
+  select(article, `just-identified (1)`) |>
+  unique() |>
+  na.omit()
+
+n_articles <- dplyr::n_distinct(just_id$article)   # 209
+n_just     <- sum(just_id$`just-identified (1)`)   # 202
+
+n_articles
+n_just
+
+# Share of IV articles that are just-identified (paper: 96.65%)
+n_just / n_articles
+
+# For reference, the pair-level denominator inflated by the double-coded
+# article above; this is *not* the number reported in the paper.
+nrow(just_id)
+mean(just_id$`just-identified (1)`)
+```
+
+```{r}
+library(ivDiag)
+
+df_f_just <- articles |>
+  filter(method == "IV") |>
+  select(method,
+         article,
+         journal_full,
+         mu, 
+         sd,
+         z_stat,
+         side,
+         weight_art,
+         `fstat_iv (1st stage)`,
+         `just-identified (1)`,
+         fstat_iv_table, 
+         `Kleibergen-Paap rk Wald F`) |>
+  
+  # only just identified model
+  filter(`just-identified (1)` == 1) |>
+  
+  rename(fstat = `fstat_iv (1st stage)`) |>
+  mutate(fstat = as.numeric(fstat)) |> 
+  mutate(fstat = if_else(is.na(fstat), `Kleibergen-Paap rk Wald F`, fstat)) |>
+  
+  filter(!is.na(fstat)) 
+```
+
+```{r}
+percentiles <- quantile(df_f_just$fstat, probs = c(0.25, 0.50, 0.75))
+
+percentiles
+```
+
+```{r}
+p_fstat_full <- ggplot(df_f_just, aes(x = log(fstat))) +
+  geom_histogram(binwidth = 0.5, fill = "grey", color = "black", alpha = 0.7) +
+  annotate("segment", x = log(percentiles[1]), xend = log(percentiles[1]), y = 0, yend = Inf, linetype = "dashed", size = 1) +
+  annotate("segment", x = log(percentiles[2]), xend = log(percentiles[2]), y = 0, yend = Inf, linetype = "dashed", size = 1) +
+  annotate("segment", x = log(percentiles[3]), xend = log(percentiles[3]), y = 0, yend = Inf, linetype = "dashed", size = 1) +
+  annotate("segment", x = log(142.6), xend = log(142.6), y = 0, yend = Inf, linetype = "solid", size = 1) +
+  labs(
+    x = "Log(F)",
+    y = "Frequency") +
+  annotate("text", x = log(percentiles[1]), y = max(table(cut(log(df_f_just$fstat), breaks = 20))) + 10, label = "25th", vjust = -0.5, hjust = -0.1) +
+  annotate("text", x = log(percentiles[2]), y = max(table(cut(log(df_f_just$fstat), breaks = 20))) + 10, label = "50th", vjust = -0.5, hjust = -0.1) +
+  annotate("text", x = log(percentiles[3]), y = max(table(cut(log(df_f_just$fstat), breaks = 20))) + 10, label = "75th", vjust = -0.5, hjust = -0.1) +
+  annotate("text", x = log(142.6), y = -1, label = "log(142.6)", vjust = 1, angle = 0) +
+  ama_theme()
+
+
+p_fstat_full
+  
+
+export_fig(
+  p_fstat_full,
+  filename = "f_stat_full",
+  filepath = file.path(OUTPUT_DIR, "figures", "fstat"),
+  width = 10,
+  height = 6
+)
+```
+
+```{r}
+df_f_just |> 
+  select(z_stat, fstat, weight_art) |> 
+   mutate(
+    z_squared = z_stat^2,
+    z_condition = ifelse(z_squared >= 1.96^2, "$t^2 >= 1.96^2$", "$t^2 < 1.96^2$"),
+    f_condition = ifelse(fstat >= 10, "$F >= 10$", "$F < 10$")
+  ) |> 
+  
+  group_by(z_condition, f_condition) %>%
+  summarise(
+    count = n(),
+    unweighted_prop = n() / nrow(df_f_just),
+    weighted_prop = sum(weight_art) / sum(df_f_just$weight_art)
+  ) %>%
+  ungroup() |> 
+  
+   mutate(
+    formatted_value = paste0(count, " (", round(unweighted_prop, 3), ") [", round(weighted_prop, 3), "]")
+  ) %>%
+  select(z_condition, f_condition, formatted_value) %>%
+  spread(f_condition, formatted_value) |> 
+  rename(` ` = 1) |> 
+  export_tab(
+    filename = "freq_tab_fstat",
+    filepath = file.path(OUTPUT_DIR, "tables"),
+    caption = "Frequency Table of First-stage F-statistics and $t^2$ at Conventional Critical Value"
+  )
+```
+
+```{r}
+ df_f_just_adj <- df_f_just |> 
+  filter(!is.na(mu) & !is.na(sd)) |> 
+  rowwise() |>
+   # get p-value
+  mutate(adjusted_p = tF(coef = mu, se = sd, Fstat = fstat)["p-value"]) |> 
+  ungroup() |> 
+   
+   # convert to t-val
+    mutate(
+    # adjusted_p_value = adjusted_p / 2,
+      adjusted_p_value = if_else(side == 2, adjusted_p / 2, adjusted_p),
+    z_stat_adj = qnorm(adjusted_p_value, lower.tail = F)
+  ) |> 
+  filter(z_stat_adj != Inf)
+
+p_iv_adj_main <- df_f_just_adj %>%
+  filter(fstat < 142.6) |> 
+  select(z_stat, z_stat_adj) |>
+  pivot_longer(cols = everything(),
+               names_to = "variable",
+               values_to = "value") |>
+  
+  # Create the plot
+  ggplot(aes(x = value, fill = variable)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("z_stat" = "blue", "z_stat_adj" = "green"),
+                    labels = c("z_stat" = "Unadjusted", "z_stat_adj" = "Adjusted")) +
+  labs(
+       x = "Z-statistic",
+       y = "Density",
+       fill = "Variable") +
+  xlim(0, 3) +
+  ama_theme()
+
+p_iv_adj_appendix <- df_f_just_adj %>%
+  select(z_stat, z_stat_adj) |>
+  pivot_longer(cols = everything(),
+               names_to = "variable",
+               values_to = "value") |>
+  
+  # Create the plot
+  ggplot(aes(x = value, fill = variable)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("z_stat" = "blue", "z_stat_adj" = "green"),
+                    labels = c("z_stat" = "Unadjusted", "z_stat_adj" = "Adjusted")) +
+  labs(
+       x = "Z-statistic",
+       y = "Density",
+       fill = "Variable") +
+  ama_theme()
+
+p_iv_adj_main |>
+  export_fig(
+    filename = "p_iv_adj_main",
+    filepath = file.path(OUTPUT_DIR, "figures", "fstat"),
+    height = 5,
+    width = 8
+  )
+
+p_iv_adj_appendix |>
+  export_fig(
+    filename = "p_iv_adj_appendix",
+    filepath = file.path(OUTPUT_DIR, "figures", "fstat"),
+    height = 5,
+    width = 8
+  )
+```
+
+```{r}
+df_f_just_adj_change <- df_f_just_adj |> 
+  mutate(
+    change = case_when(
+      z_stat > thresholds[1] & z_stat_adj < thresholds[1] ~ "10",
+      z_stat > thresholds[2] & z_stat_adj < thresholds[2] ~ "5",
+      z_stat > thresholds[3] & z_stat_adj < thresholds[3] ~ "1",
+      .default = NA
+    )
+  ) |> 
+  mutate(standard_error_adjusted = abs(mu / z_stat_adj)) |>
+  
+  mutate(percentage_larger = ((standard_error_adjusted - sd) / sd) * 100)
+
+
+df_f_just_adj_change %>%
+  group_by(change) %>%
+  summarise(
+    count = n(),
+    percentage = n() / nrow(df_f_just_adj_change) * 100
+  ) %>%
+  arrange(desc(change)) |>
+  mutate(percent_change = 100 - percentage) |>
+  nice_tab()
+```
+
+The paper reports that **25 percent of significant test statistics become
+insignificant** after the tF correction. That share is taken over the
+*significant* just-identified IV tests, i.e. those with $z > 1.645$ in
+`df_f_just`, not over the `df_f_just_adj_change` rows (the table above divides
+by the latter and so reports 29.90%).
+
+`df_f_just_adj_change` is smaller than `df_f_just` for two reasons: rows with a
+missing coefficient or standard error cannot be tF-adjusted, and rows whose
+adjusted p-value underflows to zero give `z_stat_adj = Inf` and are dropped.
+Neither kind of row can change significance status, so they belong in the
+denominator but never in the numerator.
+
+```{r tF share of significant tests that flip}
+n_sig_just <- sum(df_f_just$z_stat > thresholds[1], na.rm = TRUE)   # 617
+n_sig_just
+
+tf_flip <- df_f_just_adj_change |>
+  filter(!is.na(change)) |>
+  count(change) |>
+  mutate(pct_of_significant = n / n_sig_just * 100)
+
+tf_flip
+
+# Total share that loses significance (paper: 25 percent)
+sum(tf_flip$n) / n_sig_just * 100
+```
+
+```{r}
+df_f_just_adj_change |> 
+  
+  nice_tab(4) |> 
+  filter(change == "10") |>
+  pull(percentage_larger) |> 
+  mean()
+
+df_f_just_adj_change |> 
+  
+  nice_tab(4) |> 
+  filter(change == "5") |>
+  pull(percentage_larger) |> 
+  mean()
+
+df_f_just_adj_change |> 
+  
+  nice_tab(4) |> 
+  filter(change == "1") |>
+  pull(percentage_larger) |> 
+  mean()
+```
+
+# RCT by Sample Size
+
+```{r}
+articles_rct <- articles %>%
+  filter(z_stat < 10) |> 
+  filter(!is.na(obs)) |> 
+  filter(method == "RCT") |> 
+  mutate(size_bin = cut(obs,
+                        breaks = c(0, 500, 5000, Inf),
+                        labels = c("Small", "Medium", "Large")))
+
+# diagnostics <- articles_rct %>%
+#   group_by(size_bin) %>%
+#   summarise(
+#     n = n(),
+#     sig_rate_10 = mean(z_stat > qnorm(0.95), na.rm = TRUE),
+#     sig_rate_05 = mean(z_stat > qnorm(0.975), na.rm = TRUE),
+#     sig_rate_01 = mean(z_stat > qnorm(0.995), na.rm = TRUE),
+#     mean_z = mean(z_stat, na.rm = TRUE),
+#     median_z = median(z_stat, na.rm = TRUE)
+#   )
+# 
+# 
+# ggplot(articles_rct, aes(x = z_stat)) +
+#   geom_histogram(binwidth = 0.5, fill = "tomato") +
+#   facet_wrap(~ size_bin, scales = "free_y") +
+#   labs(title = "Z-statistic Distributions by Sample Size Bin")
+
+
+library(dplyr); library(ggplot2)
+
+articles_rct <- articles %>%
+  filter(method == "RCT", !is.na(obs), z_stat < 10) %>%
+  mutate(size_bin = cut(obs,
+                        breaks = c(0, 500, 5000, Inf),
+                        labels = c("Small", "Medium", "Large")))
+
+# Panel A: distributions with reference lines
+pA <- ggplot(articles_rct, aes(x = z_stat)) +
+  geom_histogram(binwidth = 0.5, fill = "tomato", color = "white") +
+  facet_wrap(~ size_bin, scales = "fixed") +
+  geom_vline(xintercept = c(qnorm(.95), qnorm(.975), qnorm(.995)),
+             linetype = "dashed") +
+  labs(title = "RCT z-statistics by sample-size bin",
+       x = "Absolute z", y = "Count") + 
+  ama_theme()
+
+pA |> 
+  export_fig(filename = 'rct_n', filepath = file.path(OUTPUT_DIR, 'figures'))
+
+# Panel B: shares above thresholds with 95 percent CIs
+cutpoints <- c(`p<.10` = qnorm(.95), `p<.05` = qnorm(.975), `p<.01` = qnorm(.995))
+panelB <- articles_rct %>%
+  tidyr::crossing(tp = names(cutpoints)) %>%
+  mutate(th = cutpoints[tp],
+         hit = as.integer(z_stat > th)) %>%
+  group_by(size_bin, tp) %>%
+  summarise(n = n(),
+            rate = mean(hit),
+            se = sqrt(rate * (1 - rate) / n),
+            lo = pmax(0, rate - 1.96 * se),
+            hi = pmin(1, rate + 1.96 * se),
+            .groups = "drop")
+
+pB <- ggplot(panelB, aes(x = tp, y = rate, ymin = lo, ymax = hi,
+                         group = size_bin, color = size_bin)) +
+  geom_point(position = position_dodge(width = .4)) +
+  geom_errorbar(width = .15, position = position_dodge(width = .4)) +
+  labs(title = "Share of estimates exceeding thresholds",
+       x = "", y = "Share, with 95% CI") +
+  theme(legend.position = "bottom") + 
+  ama_theme()
+
+pB |> 
+export_fig(filename = 'rct_est', filepath = file.path(OUTPUT_DIR, 'figures'))
+
+diagnostics <- articles_rct %>%
+  group_by(size_bin) %>%
+  summarise(
+    n = n(),
+    sig_p10 = mean(z_stat > qnorm(.95)),
+    sig_p05 = mean(z_stat > qnorm(.975)),
+    sig_p01 = mean(z_stat > qnorm(.995)),
+    mean_z = mean(z_stat),
+    median_z = median(z_stat),
+    .groups = "drop"
+  ) %>%
+  rowwise() %>%
+  mutate(across(starts_with("sig_"),
+                list(lo = ~ .x - 1.96*sqrt(.x*(1-.x)/n),
+                     hi = ~ .x + 1.96*sqrt(.x*(1-.x)/n)),
+                .names = "{.col}_{.fn}")) %>%
+  ungroup() %>%
+  
+  # nice table
+  mutate(
+    `Sig. (p<0.10)` = sprintf("%.3f [%.3f, %.3f]", sig_p10, sig_p10_lo, sig_p10_hi),
+    `Sig. (p<0.05)` = sprintf("%.3f [%.3f, %.3f]", sig_p05, sig_p05_lo, sig_p05_hi),
+    `Sig. (p<0.01)` = sprintf("%.3f [%.3f, %.3f]", sig_p01, sig_p01_lo, sig_p01_hi),
+    `Mean Z`        = sprintf("%.2f", mean_z),
+    `Median Z`      = sprintf("%.2f", median_z)
+  ) %>%
+  select(`Sample Size Bin` = size_bin,
+         `N` = n,
+         `Sig. (p<0.10)`,
+         `Sig. (p<0.05)`,
+         `Sig. (p<0.01)`,
+         `Mean Z`,
+         `Median Z`) |> 
+
+
+
+  export_tab(filename = 'diagnostics', filepath = file.path(OUTPUT_DIR, "tables"), caption = 'Diagnostics within Each Bin')
+
+
+# library(sandwich); library(lmtest)
+# 
+# dat <- articles_rct %>%
+#   mutate(extreme = as.integer(z_stat > qnorm(.995)),
+#          lnN = log(obs))
+# 
+# m1 <- glm(extreme ~ lnN, family = binomial(), data = dat)
+# 
+# # Cluster-robust SE by paper if you have an article identifier, else use HC3
+# # vc <- vcovCL(m1, cluster = dat$article_id)
+# vc <- vcovHC(m1, type = "HC3")
+# coeftest(m1, vcov. = vc)
+
+
+dat <- articles_rct %>%
+  mutate(extreme = as.integer(z_stat > qnorm(.995)),
+         lnN = log(obs))
+
+tab <- dat %>%
+  group_by(size_bin) %>%
+  summarise(n = n(), rate = mean(extreme)) %>% as.data.frame()
+pairwise <- function(a, b) {
+  n1 <- tab$n[tab$size_bin==a]; p1 <- tab$rate[tab$size_bin==a]
+  n2 <- tab$n[tab$size_bin==b]; p2 <- tab$rate[tab$size_bin==b]
+  se <- sqrt(p1*(1-p1)/n1 + p2*(1-p2)/n2)
+  z  <- (p2 - p1)/se
+  data.frame(comp = paste(a, "vs", b),
+             diff = p2 - p1,
+             z = z,
+             p = 2*pnorm(abs(z), lower.tail = FALSE))
+}
+rbind(pairwise("Small","Medium"),
+      pairwise("Small","Large"),
+      pairwise("Medium","Large"))
+
+
+
+window <- function(z, a, b) mean(z >= a & z < b)
+bunch <- articles_rct %>%
+  group_by(size_bin) %>%
+  summarise(
+    share_just_sig = window(z_stat, qnorm(.975), qnorm(.975)+0.2),
+    share_next_bin = window(z_stat, qnorm(.975)+0.2, qnorm(.975)+0.4),
+    bunch_ratio = share_just_sig / pmax(1e-6, share_next_bin),
+    .groups = "drop"
+  )
+bunch
+```
+

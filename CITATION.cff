@@ -1,0 +1,78 @@
+cff-version: 1.2.0
+title: >-
+  Replication package for "p-Hacking and Publication Bias in
+  Design-Based Causal Studies in Information Systems"
+message: >-
+  If you use this replication package, please cite both the
+  package and the article it accompanies.
+type: software
+authors:
+  - given-names: Mike
+    family-names: Nguyen
+    email: mike.nguyen@marshall.usc.edu
+    affiliation: >-
+      Marshall School of Business, University of Southern
+      California
+    # orcid: "https://orcid.org/0000-0000-0000-0000"   # TODO: add
+  - given-names: Minh
+    family-names: Nguyen
+    email: minhnguyen@fau.edu
+    affiliation: College of Business, Florida Atlantic University
+    # orcid: "https://orcid.org/0000-0000-0000-0000"   # TODO: add
+abstract: >-
+  Data and code that reproduce every table and figure in
+  "p-Hacking and Publication Bias in Design-Based Causal Studies
+  in Information Systems" (Information Systems Research, 2026).
+  The package contains 7,516 hand-coded statistical tests from
+  558 articles published 2000-2023 in seven leading information
+  systems journals, covering difference-in-differences,
+  instrumental variables, randomized controlled trials,
+  regression discontinuity and synthetic control designs, plus
+  the R code for the z-curve, randomization, caliper, local
+  false discovery rate and weak-instrument analyses.
+keywords:
+  - p-hacking
+  - publication bias
+  - causal inference
+  - information systems
+  - metascience
+  - research transparency
+  - reproducibility
+  - replication package
+  - z-curve
+  - caliper test
+  - local false discovery rate
+  - difference-in-differences
+  - instrumental variables
+  - regression discontinuity
+  - synthetic control
+  - randomized controlled trial
+  - weak instruments
+  - R
+license: MIT
+# repository-code: "https://github.com/<user>/<repo>"      # TODO: add after first push
+# url: "https://github.com/<user>/<repo>"                  # TODO: add after first push
+preferred-citation:
+  type: article
+  title: >-
+    p-Hacking and Publication Bias in Design-Based Causal
+    Studies in Information Systems
+  authors:
+    - given-names: Mike
+      family-names: Nguyen
+      affiliation: >-
+        Marshall School of Business, University of Southern
+        California
+    - given-names: Minh
+      family-names: Nguyen
+      affiliation: College of Business, Florida Atlantic University
+  journal: Information Systems Research
+  publisher:
+    name: >-
+      Institute for Operations Research and the Management
+      Sciences (INFORMS)
+  year: 2026
+  month: 7
+  doi: 10.1287/isre.2024.1365
+  url: "https://doi.org/10.1287/isre.2024.1365"
+  issn: 1047-7047

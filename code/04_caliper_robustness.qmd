@@ -1,0 +1,379 @@
+---
+title: "Caliper tests -- robustness"
+subtitle: "Section C.3 -- Tables EC.7, EC.8, EC.12, and unreported specifications"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# What this file produces
+
+| Output | Exhibit |
+|---|---|
+| `tables/regression_logit_164.tex` | Table EC.7 (10% threshold) |
+| `tables/regression_logit_258.tex` | Table EC.8 (1% threshold) |
+| `tables/regression_logit_one_method.tex` | Table EC.12 (single-method articles) |
+| `tables/regression_logit_first_res.tex` | not reported |
+| `tables/regression_logit_did.tex` | not reported |
+
+Every specification here follows the same four steps: build the estimation
+sample, set the caliper `threshold`, source `robust/caliper_models.R` to fit the
+four logit specifications, then format the result. `caliper_models.R` expects
+`articles` and `threshold` to exist in the calling environment and leaves behind
+`res_1`, `res_2_wo_fe`, `res_2`, `res_3`, the window half-widths, the baseline
+significance rates, and the label dictionary `dict`.
+
+Because each section rebinds `articles` and `threshold`, the sections must be run
+in order from a clean session -- which is what rendering this file does.
+
+# Setup
+
+```{r setup}
+#| message: false
+#| warning: false
+
+if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code", "00_setup.R"))
+```
+
+
+# Alternative threshold: 10 percent
+
+Table EC.7. The caliper window is centred on `qnorm(.95)` = 1.645 instead of
+1.96. At this threshold no method dummy is significant relative to the RD
+baseline.
+
+**This table does not reproduce the published version.** `README.md` records the
+discrepancy: the manuscript reports 1,364 observations in column 1, this code
+produces 1,517. The substantive conclusion is unchanged.
+
+```{r}
+articles  <- load_articles()
+threshold <- qnorm(.95)
+
+source(file.path(CODE_DIR, "robust", "caliper_models.R"), local = TRUE)
+
+etable(
+  res_1,
+  res_2_wo_fe,
+  res_2,
+  res_3,
+  digits = 2,
+  fontsize = 'small',
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Logit) at the 10 Percent Significance Level",
+  label = "tab:logit_164",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 10% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top 100 universities. Top PhD school is the percentage of authors from top 100 PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic, 
+  file = file.path(TABLE_DIR, "regression_logit_164.tex")
+)
+```
+
+
+# Alternative threshold: 1 percent
+
+Table EC.8. The window is centred on `qnorm(.995)` = 2.576. Only SC is
+significantly negative relative to RD.
+
+**This table does not reproduce the published version** either -- 1,291
+observations published against 1,461 here. See `README.md`.
+
+```{r}
+articles  <- load_articles()
+threshold <- qnorm(.995)
+
+source(file.path(CODE_DIR, "robust", "caliper_models.R"), local = TRUE)
+
+etable(
+  res_1,
+  res_2_wo_fe,
+  res_2,
+  res_3,
+  digits = 2,
+  digits.stats = 2,
+  dict = dict,
+  fontsize = 'small',
+  title = "Caliper Test (Logit) at the 1 Percent Significance Level",
+  label = "tab:logit_258",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 1% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top 100 universities. Top PhD school is the percentage of authors from top 100 PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic, 
+  file = file.path(TABLE_DIR, "regression_logit_258.tex")
+)
+```
+
+
+# Single-method articles
+
+Table EC.12. Restricted to articles that use exactly one identification method,
+which removes any within-article comparison across methods from the estimate.
+
+```{r}
+articles <- load_articles() |>
+  # keep articles that use exactly one method
+  group_by(article) |>
+  filter(n_distinct(method) == 1) |>
+  ungroup()
+
+threshold <- qnorm(.975)
+
+source(file.path(CODE_DIR, "robust", "caliper_models.R"), local = TRUE)
+
+etable(
+  res_1,
+  res_2_wo_fe,
+  res_2,
+  res_3,
+  digits = 2,
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Logit), Single Method Articles",
+  label = "tab:logit_one_method",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 5% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top universities. Top PhD school is the percentage of authors from top PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic, 
+  file = file.path(TABLE_DIR, "regression_logit_one_method.tex")
+)
+```
+
+
+# First table per article-method
+
+Not tabulated in the manuscript. Restricted to the first table reported for each
+article-method pair, which weights each article-method equally regardless of how
+many tables it reports. Note this specification reports three models, not four.
+
+```{r}
+articles <- load_articles() |>
+  # keep only the first table within each article-method
+  group_by(method, article) |>
+  filter(table == first(table)) |>
+  ungroup()
+
+threshold <- qnorm(.975)
+
+source(file.path(CODE_DIR, "robust", "caliper_models.R"), local = TRUE)
+
+etable(
+  res_1,
+  res_2,
+  res_3,
+  digits = 2,
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Logit)",
+  label = "tab:logit",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 5% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top universities. Top PhD school is the percentage of authors from top PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  # NOTE: this table reports three models, so `extralines` carries three
+  # entries. The authors' working copy passed four (a leftover from the
+  # four-column tables), which older versions of fixest silently wrote out as a
+  # malformed LaTeX row; current fixest rejects it.
+  extralines = list(
+    "__Window" = c(
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic, 
+  file = file.path(TABLE_DIR, "regression_logit_first_res.tex")
+)
+```
+
+
+# DID split by event-study graph
+
+Not tabulated in the manuscript; the corresponding randomization test is
+Table EC.19 and the distribution is Figure 5. DID articles are split by whether
+they include an event-study graph, on the reasoning that convincing referees of
+a policy effect is harder when the raw data give weak visual support.
+
+```{r}
+articles <- load_articles() |>
+  # filter(!is.na(event_study_graph))
+  mutate(method = case_when(
+    method == "DID" & event_study_graph == 1 ~ "DID with Graph",
+    method == "DID" & event_study_graph == 0 ~ "DID without Graph",
+    .default = method
+  ))
+
+threshold <- qnorm(.975)
+
+setFixest_fml(..ctrl = ~ method ,
+              ..ctrl_fe = ~ journal + year)
+
+dict = c(
+  "sig" = "Significant",
+  "methodDID" = "DID", "methodIV" = "IV", "methodSC" = "SC",
+  "article" = "Article",
+  "year" = "Year",
+  "was_editor" = "Editor",
+  "journal" = "Journal",
+  "exp" = "Experience",
+  "female_share" = "Female",
+  "top_current_school" = "Top Current School",
+  "top_grad_school" = "Top PhD School",
+  "solo_authored" = "Solo"
+)
+
+delta_probit_1 <- 0.5
+
+test <- articles |>
+  filter(z_stat < threshold + delta_probit_1 &
+           z_stat > threshold - delta_probit_1) |>
+  mutate(sig = if_else(z_stat >= threshold, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "DID without Graph"),)
+
+RD_sig_rate_5 <- test |> filter(method == "DID without Graph") |> pull(sig) |> mean() |> round(2)
+
+
+res_1 <- feglm(
+  sig ~
+    ..ctrl
+  |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+) 
+
+
+res_2 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    
+    # log(obs) +
+    # top_first_placement +
+    # public +
+    # num_funders +
+    
+    # exp ^ 2 +
+    
+    # stars do not make sense (i.e., papers with stars actually less likely to p-hack, may be that we should leave this to the second paper)
+    # star05 +
+    # mean_year_in_phd +
+  # sw(best_topic_abstract, best_topic_full) +
+  ..ctrl |
+    # num_authors +
+    was_editor +
+    ..ctrl_fe 
+  
+  # + reporting
+  # + full + assistant +  associate + phd_student
+  
+  # + Canada +
+  #  China + France + Germany +
+  #  India + Korea + Netherlands +
+  #  Other + Singapore + Spain +
+  #  USA 
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test 
+)
+
+try(print(car::vif(res_2)), silent = TRUE)
+
+delta_probit_2 <- 0.35
+
+test <- articles |>
+  filter(z_stat < threshold + delta_probit_2 &
+           z_stat > threshold - delta_probit_2) |>
+  mutate(sig = if_else(z_stat >= threshold, 1, 0)) |>
+  mutate(method = relevel(as.factor(method), "DID without Graph"), )
+
+RD_sig_rate_3 <-
+  test |> filter(method == "DID without Graph") |> pull(sig) |> mean() |> round(2)
+
+res_3 <- feglm(
+  sig ~
+    
+    exp +
+    female_share +
+    top_current_school +
+    top_grad_school    +
+    solo_authored +
+    ..ctrl |
+    was_editor +
+    ..ctrl_fe
+  ,
+  weights = ~ weight_art,
+  family = binomial(link = "logit"),
+  vcov = ~ article,
+  data = test
+)
+
+etable(
+  res_1,
+  res_2,
+  res_3,
+  digits = 2,
+  digits.stats = 2,
+  dict = dict,
+  title = "Caliper Test (Logit) at the 5 Percent Significance Level",
+  label = "tab:logit_did",
+  signif.code =  c("***"=0.001, "**"=0.01, "*"=0.05, "."=0.10),
+  notes = "\\textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 5% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top universities. Top PhD school is the percentage of authors from top PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.",
+  extralines = list(
+    "__Window" = c(
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_1),
+      paste0(round(threshold, 2), " $\\pm$ ", delta_probit_2)
+    ),
+    "__RD Sig Rate" = c(RD_sig_rate_5, RD_sig_rate_5, RD_sig_rate_3)
+  ),
+  replace = T,
+  placement = "H",
+  fitstat = ~ n + pr2 + bic, 
+  file = file.path(TABLE_DIR, "regression_logit_did.tex")
+)
+```

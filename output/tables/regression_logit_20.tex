@@ -1,0 +1,53 @@
+
+\begin{table}[H]
+   \caption{\label{tab:logit_20} Caliper Test (Logit) - Top 20}
+   \centering
+   \small
+   \begin{tabular}{lcccc}
+      \tabularnewline \midrule \midrule
+      Dependent Variable: & \multicolumn{4}{c}{Significant}\\
+      Model:                  & (1)             & (2)             & (3)             & (4)\\  
+      \midrule
+      \emph{Variables}\\
+      DID                     & 1.20$^{*}$      & 1.49$^{**}$     & 1.57$^{**}$     & 1.38$^{**}$\\   
+                              & (0.598)         & (0.534)         & (0.521)         & (0.536)\\   
+      IV                      & 0.798           & 1.09$^{*}$      & 1.17$^{*}$      & 1.11$^{*}$\\   
+                              & (0.581)         & (0.521)         & (0.511)         & (0.525)\\   
+      RCT                     & 0.458           & 0.768           & 0.894$^{.}$     & 0.989$^{.}$\\   
+                              & (0.587)         & (0.519)         & (0.508)         & (0.529)\\   
+      SC                      & 2.24$^{*}$      & 2.53$^{*}$      & 2.62$^{*}$      & 3.19$^{**}$\\   
+                              & (1.03)          & (1.01)          & (1.03)          & (1.03)\\   
+      Log(Obs)                & -0.038          & -0.029          & -0.022          & -0.019\\   
+                              & (0.038)         & (0.038)         & (0.038)         & (0.044)\\   
+      Experience              &                 & 0.003           & -0.0005         & -0.012\\   
+                              &                 & (0.020)         & (0.020)         & (0.023)\\   
+      Top Current School (20) &                 & 0.070           & 0.153           & 0.425\\   
+                              &                 & (0.295)         & (0.301)         & (0.351)\\   
+      Top PhD School (20)     &                 & -0.048          & -0.133          & -0.122\\   
+                              &                 & (0.295)         & (0.295)         & (0.346)\\   
+      Solo                    &                 & 1.29$^{.}$      & 1.45$^{*}$      & 1.33$^{.}$\\   
+                              &                 & (0.702)         & (0.704)         & (0.756)\\   
+      Female                  &                 &                 & -1.01$^{**}$    & -0.940$^{*}$\\   
+                              &                 &                 & (0.321)         & (0.378)\\   
+      \midrule
+      \emph{Fixed-effects}\\
+      Editor                  & Yes             & Yes             & Yes             & Yes\\  
+      Journal                 & Yes             & Yes             & Yes             & Yes\\  
+      Year                    & Yes             & Yes             & Yes             & Yes\\  
+      \midrule
+      \emph{Fit statistics}\\
+      Observations            & 1,713           & 1,709           & 1,709           & 1,281\\  
+      Pseudo R$^2$            & 0.97            & 0.97            & 0.97            & 0.96\\  
+      BIC                     & 327.0           & 356.4           & 363.7           & 342.0\\  
+      Window                  & 1.96 $\pm$ 0.5  & 1.96 $\pm$ 0.5  & 1.96 $\pm$ 0.5  & 1.96 $\pm$ 0.35\\   
+      RD Sig Rate             & 0.490           & 0.490           & 0.490           & 0.500\\  
+      \midrule \midrule
+      \multicolumn{5}{l}{\emph{Clustered (Article) standard-errors in parentheses}}\\
+      \multicolumn{5}{l}{\emph{Signif. Codes: ***: 0.001, **: 0.01, *: 0.05, .: 0.1}}\\
+   \end{tabular}
+   
+   \par \raggedright 
+   \textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 5\% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top 20 universities. Top PhD school is the percentage of authors from top 20 PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.
+\end{table}
+
+

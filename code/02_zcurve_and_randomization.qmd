@@ -1,0 +1,1272 @@
+---
+title: "Z-curve, p-curve, and randomization tests"
+subtitle: "Sections 5.1, 5.2 and 5.4.1 -- Tables 3, 4, 6; Figures 3, 4, 5; Tables EC.17-EC.25"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# What this file produces
+
+| Output | Exhibit |
+|---|---|
+| `figures/zcurve/zcurve_plot_extrap.*` | Figure 3 |
+| `figures/zcurve/*` (combined panel) | Figure EC.4 |
+| `pcurve/*` | Figure EC.5 |
+| `randomization_test/robustness/sampling_uncertainty/random_5.tex` | Table 3 |
+| `tables/other_lit.tex` | Table 4 |
+| `randomization_test/fstat/random_f.tex` | Table 6 |
+| `figures/share/*` | Figures 4, EC.10, EC.11 |
+| `randomization_test/random_5_did.tex` | Table EC.19 |
+| `randomization_test/*` (remaining) | Tables EC.17, EC.18, EC.20-EC.25 |
+
+This file covers three sections that all work from the same distributional
+evidence. **Section 5.1** fits the z-curve, giving the expected replication rate
+(ERR) and expected discovery rate (EDR), and runs the p-curve. **Section 5.2**
+runs the randomization tests, which ask whether the share of estimates just above
+a significance threshold exceeds what symmetric sampling variation would produce.
+**Section 5.4.1** splits DID articles by whether they report an event-study
+graph.
+
+**Long-running steps.** The pooled z-curve uses 500 bootstrap replications, and
+the z-curve is refit separately by method x year and journal x year. Those take
+hours. Their results are cached in `data/precomputed/` and the chunks that
+produce them are switched off by default. Set `RUN_EXPENSIVE <- TRUE` in the
+setup chunk below to regenerate them; fresh results are written to
+`output/derived/` and read back from there, so the shipped cache is never
+overwritten.
+
+# Setup
+
+Every file in this package is self-contained: it loads `00_setup.R`, the
+third-party code, and the analysis data, then produces its own outputs. You
+can render them in any order, or render just the one covering the section of
+the paper you care about.
+
+```{r setup}
+#| message: false
+#| warning: false
+
+## Paths, packages, seed, and the table/figure export helpers.
+## Works whether the working directory is code/ (Quarto's default when
+## rendering this file) or the package root.
+if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code", "00_setup.R"))
+```
+
+```{r}
+## Third-party code shipped with this package -- see NOTICE.md for provenance.
+##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
+source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
+
+## Set to TRUE to regenerate the cached intermediate results in
+## data/precomputed/ (z-curve bootstraps, the Elliott et al. tests). These take
+## hours. With RUN_EXPENSIVE = FALSE the shipped cached results are used and
+## every table and figure in the paper still reproduces.
+RUN_EXPENSIVE <- FALSE
+CACHE_DIR     <- if (RUN_EXPENSIVE) DERIVED_DIR else PRECOMP_DIR
+
+## p-curve app writes its input and output files here
+PCURVE_DIR <- file.path(OUTPUT_DIR, "pcurve")
+if (!dir.exists(PCURVE_DIR)) dir.create(PCURVE_DIR, recursive = TRUE)
+```
+
+```{r}
+## Analysis data. See docs/CODEBOOK.md for variable definitions.
+##   articles           : one row per reported statistical test  (7,516 x 72)
+##   articles_author_lv : test x author                          (24,175 x 76)
+articles <- load_articles()
+
+articles_author_lv <- load_articles_author_lv()
+```
+
+Analysis constants shared across every file: the three significance levels the
+paper works at, the caliper/randomisation window half-widths, and the method
+list. They are defined once here so each file runs from a clean session.
+
+```{r}
+percents   <- c(10, 5, 1)
+methods    <- unique(articles$method)
+thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
+deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
+```
+
+`articles_p` is `articles` with the reported p-value filled in from the
+z-statistic wherever it was not reported directly. Several sections work from
+it, so it is derived once here.
+
+```{r}
+z_to_p <- function(z_value, side) {
+  if (side == 2) {
+    p_value <- 2 * (1 - pnorm(abs(z_value)))
+  } else {
+    p_value <- 1 - pnorm(z_value)
+  }
+  return(p_value)
+}
+
+articles_p <- articles %>%
+  mutate(`p-value` = ifelse(is.na(`p-value`), mapply(z_to_p, z_stat, side), `p-value`))
+```
+
+# P-curve
+
+
+run this first before running the pcurve app to get data. But you only need to get data once.
+
+```{r}
+# Open a connection to the file
+file_conn <- file(file.path(PCURVE_DIR, "example.txt"), "w")
+
+# Write each value in the desired format
+for (value in articles$z_stat) {
+  writeLines(paste("Z=", value, sep=""), file_conn)
+}
+
+# Close the file connection
+close(file_conn)
+```
+
+```{r}
+pcurve_app("example.txt",PCURVE_DIR)
+```
+
+```{r}
+# Function to convert z-value to p-value
+z_to_p <- function(z_value, side) {
+  if (side == 2) {
+    p_value <- 2 * (1 - pnorm(abs(z_value)))
+  } else {
+    p_value <- 1 - pnorm(z_value)
+  }
+  return(p_value)
+}
+
+articles_p <- articles %>%
+  mutate(`p-value` = ifelse(is.na(`p-value`), mapply(z_to_p, z_stat, side), `p-value`))
+```
+
+```{r, eval = RUN_EXPENSIVE}
+source(file.path(CODE_DIR, "third_party", "elliott_tests.R"))
+P = articles_p$`p-value`
+id = 1 # no dependence
+p_min = 0.04
+p_max = 0.05
+d_point = 0.05 #the target cutoff for the discontinuity test
+J = 10 #use 10 bins for CS1 and CS2B tests
+
+# Tests (each test returns the corresponding p-value)
+Bin_test = Binomial(P, p_min, p_max, "c")
+Discontinuity = Discontinuity_test(P, d_point)
+LCM_sup = LCM(P, p_min, p_max)
+CS_1 = CoxShi(P, articles_p$article,  p_min, p_max, J, 1, 0) #Test for 1-monotonicity
+CS_2B = CoxShi(P, articles_p$article,  p_min, p_max, J, 2, 1) #Test for 2-monotonicity and bounds
+FM = Fisher(P, p_min, p_max)
+```
+
+# Z curve
+
+if number of z-scores (k) is small or for final analysis, run with boostrap default minimum 500
+
+```{r}
+library(zcurve)
+```
+
+This usually takes long. Don't always rerun it. 
+
+```{r, eval = RUN_EXPENSIVE}
+results = zcurve(
+  articles |> filter(z_stat < 10) |> pull(z_stat) |> na.omit(),
+  bootstrap = 500,
+  ,
+  control = list("alpha" = 0.05)
+)
+
+# other levels
+# zcurve(articles$z_stat, control = c(sig_level = 0.01))
+# zcurve(articles$z_stat, control = c(sig_level = 0.1))
+
+summary(results)
+
+rio::export(results, file.path(DERIVED_DIR, "zcurve_res.rds"))
+```
+
+
+```{r}
+results <- rio::import(file.path(CACHE_DIR, "zcurve_res.rds"))
+```
+
+
+ERR = Expected Replication EDR = Expected Discovery Rate
+
+```{r}
+jpeg(
+  file.path(OUTPUT_DIR, "figures","zcurve", "zcurve_plot.jpg"),
+  width = 6,
+  height = 4,
+  units = "in",
+  res = 300
+)
+plot.zcurve(results, main = "")
+dev.off()
+```
+
+False Discovery Risk
+
+```{r, eval = FALSE}
+library(fuzzySim)
+FDR(
+  pvalues = articles_p |> 
+    select(pval = `p-value`) |> 
+    mutate(var = 1:nrow(articles_p)) |> 
+    unique() |> 
+    select(var, pval) |>  
+    as.data.frame()
+)
+```
+
+Plot estimated replication rate over the year
+
+```{r, eval = RUN_EXPENSIVE}
+# Load necessary libraries
+library(dplyr)
+library(zcurve)
+library(ggplot2)
+
+# Prepare the data frame to store the results
+results <- data.frame(
+  year = numeric(),
+  estimate = numeric(),
+  l_CI = numeric(),
+  u_CI = numeric()
+)
+
+# Get unique years
+years <- unique(articles$year)
+
+# Loop through each year to calculate ERR
+for (year in years) {
+  test <- zcurve(articles |> filter(year == year) |> pull(z_stat), bootstrap = 500)
+  test_summary <- summary(test)
+  err <- test_summary$coefficients['ERR',]
+  
+  results <- rbind(results, data.frame(
+    year = year,
+    estimate = err['Estimate'],
+    l_CI = err['l.CI'],
+    u_CI = err['u.CI']
+  ))
+}
+
+# Plot the results using ggplot2
+ggplot(results, aes(x = year, y = estimate)) +
+  geom_point() +
+  geom_line() +
+  geom_errorbar(aes(ymin = l_CI, ymax = u_CI), width = 0.2) +
+  labs(
+    # title = "ERR over Years",
+    x = "Year",
+    y = "Estimate"
+  ) +
+  ama_theme()
+
+write_rds(results, file.path(DERIVED_DIR, "res_zcurve_overyear.rds"))
+```
+
+```{r, eval = FALSE}
+methods <- unique(articles$method)
+
+# Loop through each method to create and save the plots
+for (method_use in methods) {
+  # Filter the data for the current method
+  z_stats <- articles %>%
+    filter(method == method_use) %>%
+    pull(z_stat)
+  
+  # Perform zcurve analysis
+  results <- zcurve(z_stats, bootstrap = 500)
+  
+  # Define the file name based on the method
+  file_name <- paste0("zcurve_plot_", method_use, ".jpg")
+  
+  # Create the plot and save it as a JPEG file
+  jpeg(
+    file.path(OUTPUT_DIR, "figures","zcurve", file_name),
+    width = 6,
+    height = 4,
+    units = "in",
+    res = 300
+  )
+  plot.zcurve(results, main = "") #paste("Method:", method))
+  dev.off()
+}
+```
+
+```{r}
+### show full z-curve including predictd distribution for non-significant results and confidence interval  
+# plot.zcurve(results,extrapolate = TRUE, CI = TRUE)
+
+jpeg(
+  file.path(OUTPUT_DIR, "figures","zcurve", "zcurve_plot_extrap.jpg"),
+  width = 6,
+  height = 4,
+  units = "in",
+  res = 300
+)
+plot.zcurve(
+  results,
+  extrapolate = TRUE,
+  CI = TRUE,
+  annotation = TRUE,
+  main = ""
+)
+dev.off()
+
+```
+
+```{r, eval =FALSE}
+# Loop through each method to create and save the plots
+for (method_use in methods) {
+  # Filter the data for the current method
+  z_stats <- articles %>%
+    filter(method == method_use) %>%
+    pull(z_stat)
+  
+  # Perform zcurve analysis
+  results <- zcurve(z_stats, bootstrap = 500)
+  
+  # Define the file name based on the method
+  file_name <- paste0("zcurve_plot_extrap_", method_use, ".jpg")
+  
+  # Create the plot and save it as a JPEG file
+  jpeg(
+    file.path(OUTPUT_DIR, "figures", "zcurve", file_name),
+    width = 6,
+    height = 4,
+    units = "in",
+    res = 300
+  )
+  plot.zcurve(
+    results,
+    extrapolate = TRUE,
+    CI = TRUE,
+    annotation = TRUE,
+    main = ""
+  ) #paste("Method:", method))
+  dev.off()
+}
+```
+
+The difference between the observed discovery rate (0.68) and expected discovery rate (0.17) is 0.51
+
+## By Journal and Method
+
+This will take long to run, so be hesitant.
+
+```{r, eval = RUN_EXPENSIVE}
+res_rep_rank_method <- articles %>%
+  group_by(method, year) %>%
+  filter(sum(z_stat > 1.96) >= 10) %>%  # only keep groups with at least 10 z > 1.96 (because the method needs at least 10 to estimate)
+  group_split() %>%
+  map_dfr(function(df) {
+    fit <- tryCatch(zcurve(df$z_stat, bootstrap = 500, parallel = T), error = function(e) NULL)
+    if (!is.null(fit)) {
+      sum_fit <- summary(fit)
+      tibble(
+        method = df$method[1],
+        year = df$year[1],
+        ERR = sum_fit$coefficients["ERR", "Estimate"],
+        ERR_lCI = sum_fit$coefficients["ERR", "l.CI"],
+        ERR_uCI = sum_fit$coefficients["ERR", "u.CI"],
+        EDR = sum_fit$coefficients["EDR", "Estimate"],
+        EDR_lCI = sum_fit$coefficients["EDR", "l.CI"],
+        EDR_uCI = sum_fit$coefficients["EDR", "u.CI"]
+      )
+    } else {
+      NULL
+    }
+  })
+
+res_rep_rank_method %>% 
+  rio::export(file.path(DERIVED_DIR, "res_rep_rank_method.rds"))
+
+res_rep_rank_journal <- articles %>%
+  group_by(journal, year) %>%
+  filter(sum(z_stat > 1.96) >= 10) %>%  # only keep groups with at least 10 z > 1.96 (because the method needs at least 10 to estimate)
+  group_split() %>%
+  map_dfr(function(df) {
+    fit <- tryCatch(zcurve(df$z_stat, bootstrap = 500, parallel = T), error = function(e) NULL)
+    if (!is.null(fit)) {
+      sum_fit <- summary(fit)
+      tibble(
+        journal = df$journal[1],
+        year = df$year[1],
+        ERR = sum_fit$coefficients["ERR", "Estimate"],
+        ERR_lCI = sum_fit$coefficients["ERR", "l.CI"],
+        ERR_uCI = sum_fit$coefficients["ERR", "u.CI"],
+        EDR = sum_fit$coefficients["EDR", "Estimate"],
+        EDR_lCI = sum_fit$coefficients["EDR", "l.CI"],
+        EDR_uCI = sum_fit$coefficients["EDR", "u.CI"]
+      )
+    } else {
+      NULL
+    }
+  })
+
+res_rep_rank_journal %>% 
+  rio::export(file.path(DERIVED_DIR, "res_rep_rank_journal.rds"))
+```
+
+```{r}
+res_rep_rank_method <-
+  rio::import(file.path(CACHE_DIR, "res_rep_rank_method.rds"))
+
+res_rep_rank_journal <-
+  rio::import(file.path(CACHE_DIR, "res_rep_rank_journal.rds"))
+```
+
+```{r, eval = FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(patchwork)
+
+res_rep_rank_journal %>%
+  filter(journal %in% c("ISR", "MISQ", "MS")) %>% 
+  pivot_longer(cols = c(ERR, EDR), names_to = "metric", values_to = "estimate") %>%
+  pivot_longer(cols = c(ERR_lCI, ERR_uCI, EDR_lCI, EDR_uCI),
+               names_to = "bound_type", values_to = "bound") %>%
+  filter(str_starts(bound_type, metric)) %>%
+  mutate(bound_side = ifelse(str_detect(bound_type, "lCI"), "lower", "upper")) %>%
+  select(-bound_type) %>%
+  pivot_wider(names_from = bound_side, values_from = bound) %>%
+  mutate(linetype = ifelse(metric == "EDR", "dashed", "solid")) %>%
+  group_split(metric) %>%
+  map(~ ggplot(.x, aes(x = year, y = estimate, color = journal, group = journal)) +
+        geom_line(aes(linetype = linetype), size = 1) +
+        geom_point(size = 2) +
+        ylim(0,1) + 
+        geom_ribbon(aes(ymin = lower, ymax = upper, fill = journal), alpha = 0.2, color = NA) +
+        labs(title = paste("Estimated", .x$metric[1]), x = "Year", y = .x$metric[1]) +
+        theme_minimal()) %>%
+  reduce(`+`)
+
+```
+
+```{r, eval = FALSE}
+library(dplyr)
+library(ggplot2)
+library(patchwork)
+
+# ERR plot
+p_err <- res_rep_rank_method %>%
+  ggplot(aes(x = year, y = ERR, color = method, group = method)) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  ylim(0,1) + 
+  geom_ribbon(aes(ymin = ERR_lCI, ymax = ERR_uCI, fill = method), alpha = 0.2, color = NA) +
+  labs(title = "Estimated Replicability Rate (ERR)", x = "Year", y = "ERR") +
+  theme_minimal()
+
+# EDR plot
+p_edr <- res_rep_rank_method %>%
+  ggplot(aes(x = year, y = EDR, color = method, group = method)) +
+  geom_line(size = 1, linetype = "dashed") +
+  geom_point(size = 2) +
+  ylim(0,1) + 
+  geom_ribbon(aes(ymin = EDR_lCI, ymax = EDR_uCI, fill = method), alpha = 0.2, color = NA) +
+  labs(title = "Estimated Discovery Rate (EDR)", x = "Year", y = "EDR") +
+  theme_minimal()
+
+# Combine side by side
+p_err + p_edr
+
+```
+
+A lot of uncertainty, if reviewers ask for over time ERR or EDR, then aggregate them over every 5 years. And either apply to method or journal upon request.
+
+# Randomization Test
+
+```{r}
+percents <- c(10, 5, 1)
+methods <- unique(articles$method)
+
+# thresholds <- c(1.65, 1.96, 2.58)
+thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
+deltas <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
+```
+
+```{r}
+for (i in seq_along(percents)) {
+  percent <- percents[i]
+  threshold <- thresholds[i]
+  
+  res <- data.frame()
+  for (delta in deltas) {
+    df_random <- articles |>
+      
+      select(article, method, z_stat) |>
+      # whether the test is greater or less than threshold
+      mutate(binomial = if_else(z_stat < threshold, 0, 1)) |>
+      # subset only those within the delta
+      filter(z_stat < (threshold + delta) &
+               z_stat > (threshold - delta))
+    
+    
+    results <-
+      data.frame(
+        Method = character(),
+        proportion = numeric(),
+        pvalue = numeric(),
+        obs = integer()
+      )
+    
+    for (m in methods) {
+      df_random_method <- filter(df_random, method == m)
+      
+      if (nrow(df_random_method) == 0) {
+        proportion <- NA
+        pvalue <- NA
+        obs <- NA
+      } else {
+        test_result <- binom.test(
+          sum(df_random_method$binomial),
+          nrow(df_random_method),
+          p = 0.5,
+          alternative = "greater"
+        )
+        
+        proportion <- mean(df_random_method$binomial)
+        pvalue <- test_result$p.value
+        obs <- nrow(df_random_method)
+      }
+      
+      results <- rbind(results,
+                       data.frame(
+                         Method = m,
+                         proportion = ifelse(is.na(proportion), NA, round(proportion, 3)),
+                         pvalue = ifelse(is.na(pvalue), NA, round(pvalue, 4)),
+                         obs = obs
+                       ))
+    }
+    
+    
+    results <-  results |>
+      # fix table
+      t() |>
+      as.data.frame() %>%
+      
+      setNames(as.character(unlist(.[1,]))) %>% # Set column names to first row
+      slice(-1) |>
+      rownames_to_column() |>
+      mutate(
+        rowname = case_when(
+          rowname == "proportion" ~ paste0("Prop sig in ", round(threshold, 2), " \u00B1 ", delta),
+          rowname == "pvalue" ~ "One-sided p-value",
+          rowname == "obs" ~ paste0("N of tests in ", round(threshold, 2), " \u00B1 ", delta)
+        )
+      )
+    
+    res <- res |>
+      rbind(results)
+    
+  }
+  
+  export_tab(
+    table = res |> rename(" " = "rowname"),
+    filename = paste0("random_", percent),
+    filepath = file.path(OUTPUT_DIR, "tables", "randomization_test"),
+    caption = paste0("Randomization Tests (",
+    percent,
+    " Percent Significane Threshold)")
+  )
+}
+```
+
+## Compare to other disciplines
+
+Table A11--- Brodeur 2020.
+
+```{r}
+n_total <- articles |> 
+  filter(z_stat > 1.76 & z_stat < 2.16) |> 
+  nrow()
+n_over <- articles |> 
+  filter(z_stat > 1.76 & z_stat < 2.16) |> 
+  filter(z_stat > 1.96) |> 
+  nrow()
+n_under <- n_total - n_over
+
+round(n_over/ n_under, 2)
+
+
+binom.test(n_over, n_total, p = .5, alternative = "greater")
+
+other_lit <-
+  rio::import(file.path(DATA_DIR, "brodeur2020_A11.xlsx")) |>
+  rbind(
+    data.frame(
+    Field = "IS",
+    Total = n_total,
+    Over = n_over,
+    Under = n_under,
+    Ratio = round(n_over / n_under, 2),
+    pval = binom.test(n_over, n_total, p = .5, alternative = "greater")$p.value
+    )
+  ) |> 
+  rowwise() |> 
+  mutate(pval = binom.test(Over, Total, p = .5, alternative = "greater")$p.value) |> 
+  mutate(pval = if_else(pval < 0.001, "< 0.001", as.character(round(pval, 4)))) |> 
+  rename(`P-value` = pval)
+
+
+other_lit |>
+  export_tab(
+    filename = "other_lit",
+    filepath = file.path(OUTPUT_DIR, "tables"),
+    caption = "Randomization Test Comparison Between Disciplines"
+  )
+```
+
+## Weighted by the number of tests in an article
+
+```{r sanity check, eval = FALSE}
+# Example data
+successes <- c(1, 1, 0, 1, 0, 1, 0, 1, 0, 1) # Binary outcomes (0 or 1)
+weights <- c(1, 2, 1, 1, 2, 3, 1, 1, 2, 1)   # Weights for each observation
+
+# Create a data frame
+data <- data.frame(successes, weights)
+
+# Fit the unweighted GLM
+model_unweighted <- glm(successes ~ 1, family = binomial, data = data)
+
+# Summary of the unweighted model
+summary(model_unweighted)
+
+# Null hypothesis proportion
+p_null <- 0.5
+
+# Coefficient and standard error for unweighted model
+coef_estimate_unweighted <- coef(model_unweighted)[1]
+se_estimate_unweighted <- sqrt(vcov(model_unweighted)[1, 1])
+
+# Logit transformation of the null hypothesis proportion
+logit_p_null <- log(p_null / (1 - p_null))
+
+# One-sided test statistic (z-value) for unweighted model
+z_value_unweighted <- (coef_estimate_unweighted - logit_p_null) / se_estimate_unweighted
+
+# One-sided p-value for unweighted model
+p_value_unweighted <- 1 - pnorm(z_value_unweighted)
+
+# Estimated proportion for unweighted model
+estimated_prop_unweighted <- exp(coef_estimate_unweighted) / (1 + exp(coef_estimate_unweighted))
+
+# Print unweighted results
+cat("Unweighted estimated proportion:", estimated_prop_unweighted, "\n")
+cat("Unweighted one-sided p-value (greater):", p_value_unweighted, "\n")
+
+
+# Fit the weighted GLM
+model_weighted <- glm(successes ~ 1, weights = weights, family = binomial, data = data)
+
+# Summary of the weighted model
+summary(model_weighted)
+
+# Coefficient and standard error for weighted model
+coef_estimate_weighted <- coef(model_weighted)[1]
+se_estimate_weighted <- sqrt(vcov(model_weighted)[1, 1])
+
+# One-sided test statistic (z-value) for weighted model
+z_value_weighted <- (coef_estimate_weighted - logit_p_null) / se_estimate_weighted
+
+# One-sided p-value for weighted model
+p_value_weighted <- 1 - pnorm(z_value_weighted)
+
+# Estimated proportion for weighted model
+estimated_prop_weighted <- exp(coef_estimate_weighted) / (1 + exp(coef_estimate_weighted))
+
+# Print weighted results
+cat("Weighted estimated proportion:", estimated_prop_weighted, "\n")
+cat("Weighted one-sided p-value (greater):", p_value_weighted, "\n")
+
+
+# Number of successes and trials
+num_successes <- sum(successes)
+num_trials <- length(successes)
+
+# Perform the one-sided binomial test using binom.test
+result_binom <- binom.test(x = num_successes, n = num_trials, p = p_null, alternative = "greater")
+
+# Print the binom.test result
+print(result_binom)
+
+# Compare unweighted GLM with binom.test
+cat("Unweighted estimated proportion (binom.test):", result_binom$estimate, "\n")
+cat("Unweighted one-sided p-value (binom.test):", result_binom$p.value, "\n")
+
+```
+
+```{r}
+# Function to run weighted binomial test
+run_weighted_binomial_test <- function(df, p_null = 0.5) {
+  if (nrow(df) == 0) {
+    return(data.frame(proportion = NA, pvalue = NA, obs = NA))
+  }
+  
+  model <- glm(binomial ~ 1, 
+               weights = weight_art,
+               family = binomial, data = df)
+  coef_estimate <- coef(model)[1]
+  se_estimate <- sqrt(vcov(model)[1, 1])
+  logit_p_null <- log(p_null / (1 - p_null))
+  z_value <- (coef_estimate - logit_p_null) / se_estimate
+  p_value <- 1 - pnorm(z_value)
+  estimated_proportion <- exp(coef_estimate) / (1 + exp(coef_estimate))
+  
+  return(data.frame(proportion = round(estimated_proportion, 3), pvalue = round(p_value, 4), obs = nrow(df)))
+}
+
+# Loop through percents, thresholds, and deltas
+for (i in seq_along(percents)) {
+  percent <- percents[i]
+  threshold <- thresholds[i]
+  
+  res <- data.frame()
+  for (delta in deltas) {
+    df_random <- articles %>%
+      select(article, method, z_stat, contains('weight')) %>%
+      mutate(binomial = if_else(z_stat < threshold, 0, 1)) %>%
+      filter(z_stat < (threshold + delta) & z_stat > (threshold - delta))
+    
+    results <- data.frame(
+      Method = character(),
+      proportion = numeric(),
+      pvalue = numeric(),
+      obs = integer()
+    )
+    
+    for (m in methods) {
+      df_random_method <- filter(df_random, method == m)
+      
+      if (nrow(df_random_method) == 0) {
+        results <- rbind(results, data.frame(Method = m, proportion = NA, pvalue = NA, obs = NA))
+      } else {
+        test_result <- run_weighted_binomial_test(df_random_method)
+        test_result$Method <- m
+        results <- rbind(results, test_result)
+      }
+    }
+    
+    results <- results %>%
+      select(Method, everything()) |> 
+      t() %>%
+      as.data.frame() %>%
+      setNames(as.character(unlist(.[1,]))) %>%
+      slice(-1) %>%
+      rownames_to_column() %>%
+      mutate(
+        rowname = case_when(
+          rowname == "proportion" ~ paste0("Prop sig in ", round(threshold, 2), " ± ", delta),
+          rowname == "pvalue" ~ "One-sided p-value",
+          rowname == "obs" ~ paste0("N of tests in ", round(threshold, 2), " ± ", delta)
+        )
+      )
+    
+    res <- res %>%
+      rbind(results)
+  }
+  
+  export_tab(
+    table = res %>% rename(" " = "rowname"),
+    filename = paste0("random_", percent, "_weight_art"),
+    filepath = file.path(OUTPUT_DIR, "tables", "randomization_test"),
+    caption = paste0("Randomization Tests (", percent, " Percent Significance Threshold)")
+  )
+}
+```
+
+## Plot
+
+```{r}
+half <- seq(0.1, .5, 0.1)
+
+for (threshold in thresholds) {
+  df_bcd <- data.frame(half = half,
+                       share = NA,
+                       share_se = NA)
+  
+  for (h in half) {
+    # print(h)
+    h_prop <- articles |>
+      
+      select(article, method, z_stat) |>
+      # whether the test is greater or less than threshold
+      mutate(binomial = if_else(z_stat < threshold, 0, 1)) |>
+      # subset only those within the delta
+      filter(z_stat < (threshold + h) &
+               z_stat > (threshold - h))
+    
+    
+    df_bcd$share[which(df_bcd$half == h)] <- mean(h_prop$binomial)
+    
+    df_bcd$share_se[which(df_bcd$half == h)] <-
+      sqrt(mean(h_prop$binomial) * (1 - mean(h_prop$binomial)) / length(h_prop$binomial))
+    
+    p <- ggplot(df_bcd, aes(x = half, y = share)) +
+      geom_point() +  # Add points
+      geom_errorbar(aes(ymin = share - share_se, ymax = share + share_se), width = 0.02) +  # Add error bars
+      labs(x = "Window half-width", y = "Share of tests over threshold", title = "") +
+      # ylim(.5, 1) +
+      geom_hline(yintercept = 0.5,
+                 color = "red",
+                 size = 1.5) +
+      ama_theme()
+    
+    
+  }
+  
+  ggsave(filename = file.path(
+    OUTPUT_DIR,
+    "figures",
+    "share",
+    paste0("share", round(threshold, 2), ".jpg")
+  ),
+  plot = p, width = 7, height = 7, dpi = 300)
+}
+```
+
+## Account for sampling uncertainty
+
+```{r, warning=FALSE}
+for (i in seq_along(percents)) {
+  percent <- percents[i]
+  threshold <- thresholds[i]
+  
+  res <- data.frame()
+  for (delta in deltas) {
+    df_random <- articles |>
+      
+      select(article, method, z_stat) |>
+      # whether the test is greater or less than threshold
+      mutate(binomial = if_else(z_stat < threshold, 0, 1)) |>
+      # subset only those within the delta
+      filter(z_stat < (threshold + delta) &
+               z_stat > (threshold - delta))
+    
+    
+    results <-
+      data.frame(
+        Method = character(),
+        proportion = numeric(),
+        pvalue = numeric(),
+        obs = integer()
+      )
+    
+    for (m in methods) {
+      df_random_method <- filter(df_random, method == m)
+      
+      if (nrow(df_random_method) == 0) {
+        proportion <- NA
+        pvalue <- NA
+        obs <- NA
+      } else {
+        test_result <- 
+          
+          prop.test(sum(df_random_method$binomial),
+          nrow(df_random_method),
+          p = 0.5,
+          alternative = "two.sided",
+          correct = FALSE)
+        
+        proportion <- mean(df_random_method$binomial)
+        pvalue <- test_result$p.value
+        obs <- nrow(df_random_method)
+      }
+      
+      results <- rbind(results,
+                       data.frame(
+                         Method = m,
+                         proportion = ifelse(is.na(proportion), NA, round(proportion, 3)),
+                         pvalue = ifelse(is.na(pvalue), NA, round(pvalue, 4)),
+                         obs = obs
+                       ))
+    }
+    
+    
+    results <-  results |>
+      # fix table
+      t() |>
+      as.data.frame() %>%
+      
+      setNames(as.character(unlist(.[1,]))) %>% # Set column names to first row
+      slice(-1) |>
+      rownames_to_column() |>
+      mutate(
+        rowname = case_when(
+          rowname == "proportion" ~ paste0("Prop sig in ", round(threshold, 2), " \u00B1 ", delta),
+          rowname == "pvalue" ~ "One-sided p-value of equal probability",
+          rowname == "obs" ~ paste0("N of tests in ", round(threshold, 2), " \u00B1 ", delta)
+        )
+      )
+    
+    res <- res |>
+      rbind(results)
+    
+  }
+  
+  export_tab(
+    table = res,
+    filename = paste0("random_", percent),
+    filepath = file.path(OUTPUT_DIR, 
+                         "tables", 
+                         "randomization_test", 
+                         "robustness", 
+                         "sampling_uncertainty"), 
+    caption = paste0("Randomization Tests (",
+    percent,
+    " Percent Significane Threshold), Sampling Uncertainty")
+  )
+}
+```
+
+"In this table we estimate the proportion p of statistical significance, by method and within a particular window. The p-value of equal probability refers to equal mass above and below the stated threshold. In both, two sided tests are used. Articles are not weighted."
+
+## Random pick for each article
+
+```{r}
+set.seed(1)
+for (i in seq_along(percents)) {
+  percent <- percents[i]
+  threshold <- thresholds[i]
+  
+  res <- data.frame()
+  for (delta in deltas) {
+    df_random <- articles |>
+      
+   
+      
+      # select(article, method, z_stat) |>
+      # whether the test is greater or less than threshold
+      mutate(binomial = if_else(z_stat < threshold, 0, 1)) |>
+      # subset only those within the delta
+      filter(z_stat < (threshold + delta) &
+               z_stat > (threshold - delta)) |> 
+      
+      # just 1 per method and article
+      group_by(article, method) |>
+      slice_sample(n = 1) |>
+      ungroup() 
+    
+    
+    results <-
+      data.frame(
+        Method = character(),
+        proportion = numeric(),
+        pvalue = numeric(),
+        obs = integer()
+      )
+    
+    for (m in methods) {
+      df_random_method <- filter(df_random, method == m)
+      
+      if (nrow(df_random_method) == 0) {
+        proportion <- NA
+        pvalue <- NA
+        obs <- NA
+      } else {
+        test_result <- binom.test(
+          sum(df_random_method$binomial),
+          nrow(df_random_method),
+          p = 0.5,
+          alternative = "greater"
+        )
+        
+        proportion <- mean(df_random_method$binomial)
+        pvalue <- test_result$p.value
+        obs <- nrow(df_random_method)
+      }
+      
+      results <- rbind(results,
+                       data.frame(
+                         Method = m,
+                         proportion = ifelse(is.na(proportion), NA, round(proportion, 3)),
+                         pvalue = ifelse(is.na(pvalue), NA, round(pvalue, 4)),
+                         obs = obs
+                       ))
+    }
+    
+    
+    results <-  results |>
+      # fix table
+      t() |>
+      as.data.frame() %>%
+      
+      setNames(as.character(unlist(.[1,]))) %>% # Set column names to first row
+      slice(-1) |>
+      rownames_to_column() |>
+      mutate(
+        rowname = case_when(
+          rowname == "proportion" ~ paste0("Prop sig in ", round(threshold, 2), " \u00B1 ", delta),
+          rowname == "pvalue" ~ "One-sided p-value",
+          rowname == "obs" ~ paste0("N of tests in ", round(threshold, 2), " \u00B1 ", delta)
+        )
+      )
+    
+    res <- res |>
+      rbind(results)
+    
+  }
+  
+  export_tab(
+    table = res |> rename(" " = "rowname"),
+    filename = paste0("random_one_", percent),
+    filepath = file.path(OUTPUT_DIR, "tables", "randomization_test", "robustness", "random"),
+    caption = paste0(
+      "Randomization Tests (",
+      percent,
+      " Percent Significane Threshold - Random Sample)"
+    )
+  )
+}
+```
+
+## DID: Event Study Graph
+
+```{r}
+percent <- 5
+threshold <- thresholds[2]
+
+res_0 <- data.frame()
+res_1 <- data.frame()
+
+for (delta in deltas) {
+  for (event_graph in c(0, 1)) {
+    df_random <- articles |>
+      select(article, method, z_stat, event_study_graph) |>
+      mutate(binomial = if_else(z_stat < threshold, 0, 1)) |>
+      filter(z_stat < (threshold + delta) &
+               z_stat > (threshold - delta)) |> 
+      filter(method == "DID" & event_study_graph == event_graph)
+    
+    results <-
+      data.frame(
+        Method = character(),
+        proportion = numeric(),
+        pvalue = numeric(),
+        obs = integer()
+      )
+    
+    test_result <- binom.test(
+      sum(df_random$binomial),
+      nrow(df_random),
+      p = 0.5,
+      alternative = "greater"
+    )
+    
+    proportion <- mean(df_random$binomial)
+    pvalue <- test_result$p.value
+    obs <- nrow(df_random)
+    
+    results <- rbind(results,
+                     data.frame(
+                       proportion = ifelse(is.na(proportion), NA, round(proportion, 3)),
+                       pvalue = ifelse(is.na(pvalue), NA, round(pvalue, 4)),
+                       obs = obs
+                     ))
+    
+    results <-  results |>
+      t() |>
+      as.data.frame() %>%
+      rownames_to_column() |>
+      mutate(
+        rowname = case_when(
+          rowname == "proportion" ~ paste0("Prop sig in ", round(threshold, 2), " \u00B1 ", delta),
+          rowname == "pvalue" ~ "One-sided p-value",
+          rowname == "obs" ~ paste0("N of tests in ", round(threshold, 2), " \u00B1 ", delta)
+        )
+      )
+    
+    if (event_graph == 0) {
+      res_0 <- res_0 |> rbind(results)
+    } else {
+      res_1 <- res_1 |> rbind(results)
+    }
+  }
+}
+
+
+
+res <- res_0 |>  mutate(row_id = row_number()) |> rename(Without = V1) |> 
+  full_join(
+    res_1 |>  mutate(row_id = row_number()) |> rename(With = V1), 
+    by = join_by(rowname, row_id)
+  ) |> 
+  dplyr::select(-c(row_id))
+print(res)
+
+export_tab(
+  table = res |> rename(" " = "rowname"),
+  filename = paste0("random_", percent, "_did"),
+  filepath = file.path(OUTPUT_DIR, "tables", "randomization_test"),
+  caption = paste0(
+    "Randomization Tests (",
+    percent,
+    " Percent Significane Threshold)"
+  )
+)
+```
+
+```{r weghted version}
+# Loop through percents, thresholds, and deltas
+for (i in seq_along(percents)) {
+  percent <- percents[i]
+  threshold <- thresholds[i]
+  
+  res <- data.frame()
+  for (delta in deltas) {
+    df_random <- articles %>%
+      filter(method == "DID") |> 
+      select(article, method, event_study_graph, z_stat, contains('weight')) %>%
+      mutate(binomial = if_else(z_stat < threshold, 0, 1)) %>%
+      filter(z_stat < (threshold + delta) & z_stat > (threshold - delta))
+    
+    results <- data.frame(
+      event_study_graph = character(),
+      proportion = numeric(),
+      pvalue = numeric(),
+      obs = integer()
+    )
+    
+    for (graph in c(0,1)) {
+      df_random_method <- filter(df_random, event_study_graph == graph)
+      
+      if (nrow(df_random_method) == 0) {
+        results <- rbind(results, data.frame(event_study_graph = graph, proportion = NA, pvalue = NA, obs = NA))
+      } else {
+        test_result <- run_weighted_binomial_test(df_random_method)
+        test_result$event_study_graph <- graph
+        results <- rbind(results, test_result)
+      }
+    }
+    
+    results <- results %>%
+      select(event_study_graph, everything()) |> 
+      mutate(event_study_graph = if_else(event_study_graph == 0, "without", "with")) |> 
+      t() %>%
+      as.data.frame() %>%
+      setNames(as.character(unlist(.[1,]))) %>%
+      slice(-1) %>%
+      rownames_to_column() %>%
+      mutate(
+        rowname = case_when(
+          rowname == "proportion" ~ paste0("Prop sig in ", round(threshold, 2), " ± ", delta),
+          rowname == "pvalue" ~ "One-sided p-value",
+          rowname == "obs" ~ paste0("N of tests in ", round(threshold, 2), " ± ", delta)
+        )
+      )
+    
+    res <- res %>%
+      rbind(results)
+  }
+  
+  export_tab(
+    table = res %>% rename(" " = "rowname"),
+    filename = paste0("random_", percent, "_weight_art_did"),
+    filepath = file.path(OUTPUT_DIR, "tables", "randomization_test"),
+    caption = paste0("Randomization Tests (", percent, " Percent Significance Threshold)")
+  )
+}
+
+```
+
+## F-test
+
+```{r}
+deltas <- c(25,20,15)
+threshold <- 10
+
+res <- data.frame()
+for (delta in deltas) {
+  df_random <- articles |>
+    
+    select(article, method, `fstat_iv (1st stage)`) |>
+    # whether the test is greater or less than threshold
+    mutate(binomial = if_else(`fstat_iv (1st stage)` < threshold, 0, 1)) |>
+    # subset only those within the delta
+    filter(`fstat_iv (1st stage)` < (threshold + delta) &
+             `fstat_iv (1st stage)` > (threshold - delta))
+  
+  
+  results <-
+    data.frame(
+      Method = character(),
+      proportion = numeric(),
+      pvalue = numeric(),
+      obs = integer()
+    )
+  
+  for (m in methods) {
+    df_random_method <- filter(df_random, method == m)
+    
+    if (nrow(df_random_method) == 0) {
+      proportion <- NA
+      pvalue <- NA
+      obs <- NA
+    } else {
+      test_result <- binom.test(
+        sum(df_random_method$binomial),
+        nrow(df_random_method),
+        p = 0.5,
+        alternative = "greater"
+      )
+      
+      proportion <- mean(df_random_method$binomial)
+      pvalue <- test_result$p.value
+      obs <- nrow(df_random_method)
+    }
+    
+    results <- rbind(results,
+                     data.frame(
+                       Method = m,
+                       proportion = ifelse(is.na(proportion), NA, round(proportion, 3)),
+                       pvalue = ifelse(is.na(pvalue), NA, round(pvalue, 4)),
+                       obs = obs
+                     ))
+  }
+  
+  
+  results <-  results |>
+    # fix table
+    t() |>
+    as.data.frame() %>%
+    
+    setNames(as.character(unlist(.[1, ]))) %>% # Set column names to first row
+    slice(-1) |>
+    rownames_to_column() |>
+    mutate(
+      rowname = case_when(
+        rowname == "proportion" ~ paste0("Proportion above 10 in ", threshold, " \u00B1 ", delta),
+        rowname == "pvalue" ~ "One-sided p-value",
+        rowname == "obs" ~ paste0("N of tests in ", threshold, " \u00B1 ", delta)
+      )
+    )
+  
+  res <- res |>
+    rbind(results)
+  
+}
+
+export_tab(
+  table = res |> rename(" " = "rowname") |> select(-c(DID, SC, RD, RCT)),
+  filename = paste0("random_f"),
+  filepath = file.path(OUTPUT_DIR, 
+                       "tables", 
+                       "randomization_test",
+                       "fstat"),
+  caption = paste0("Randomization Tests (F = 10)")
+)
+```
+

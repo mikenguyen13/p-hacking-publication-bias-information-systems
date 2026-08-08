@@ -1,0 +1,52 @@
+
+\begin{table}[H]
+   \caption{\label{tab:probit} Caliper Test (Probit)}
+   \centering
+   \begin{tabular}{lcccc}
+      \tabularnewline \midrule \midrule
+      Dependent Variable: & \multicolumn{4}{c}{Significant}\\
+      Model:             & (1)             & (2)             & (3)             & (4)\\  
+      \midrule
+      \emph{Variables}\\
+      DID                & 0.73$^{*}$      & 0.92$^{**}$     & 0.97$^{**}$     & 0.86$^{**}$\\   
+                         & (0.37)          & (0.33)          & (0.32)          & (0.31)\\   
+      IV                 & 0.50            & 0.68$^{*}$      & 0.73$^{*}$      & 0.70$^{*}$\\   
+                         & (0.36)          & (0.32)          & (0.31)          & (0.31)\\   
+      RCT                & 0.29            & 0.46            & 0.54$^{.}$      & 0.60$^{.}$\\   
+                         & (0.36)          & (0.32)          & (0.31)          & (0.31)\\   
+      SC                 & 1.3$^{*}$       & 1.5$^{**}$      & 1.6$^{**}$      & 1.8$^{***}$\\   
+                         & (0.57)          & (0.56)          & (0.57)          & (0.55)\\   
+      Log(Obs)           & -0.02           & -0.02           & -0.01           & -0.01\\   
+                         & (0.02)          & (0.02)          & (0.02)          & (0.03)\\   
+      Experience         &                 & -0.0007         & -0.002          & -0.008\\   
+                         &                 & (0.01)          & (0.01)          & (0.01)\\   
+      Top Current School &                 & 0.26            & 0.25            & 0.12\\   
+                         &                 & (0.24)          & (0.23)          & (0.29)\\   
+      Top PhD School     &                 & -0.26           & -0.24           & -0.14\\   
+                         &                 & (0.24)          & (0.23)          & (0.30)\\   
+      Solo               &                 & 0.72$^{.}$      & 0.78$^{.}$      & 0.72\\   
+                         &                 & (0.40)          & (0.41)          & (0.45)\\   
+      Female             &                 &                 & -0.60$^{**}$    & -0.55$^{*}$\\   
+                         &                 &                 & (0.20)          & (0.23)\\   
+      \midrule
+      \emph{Fixed-effects}\\
+      Editor             & Yes             & Yes             & Yes             & Yes\\  
+      Journal            & Yes             & Yes             & Yes             & Yes\\  
+      Year               & Yes             & Yes             & Yes             & Yes\\  
+      \midrule
+      \emph{Fit statistics}\\
+      Observations       & 1,713           & 1,709           & 1,709           & 1,281\\  
+      Pseudo R$^2$       & 0.27            & 0.29            & 0.30            & 0.25\\  
+      BIC                & 327.0           & 356.5           & 363.8           & 342.1\\  
+      Window             & 1.96 $\pm$ 0.5  & 1.96 $\pm$ 0.5  & 1.96 $\pm$ 0.5  & 1.96 $\pm$ 0.35\\   
+      RD Sig Rate        & 0.49            & 0.49            & 0.49            & 0.50\\  
+      \midrule \midrule
+      \multicolumn{5}{l}{\emph{Clustered (Article) standard-errors in parentheses}}\\
+      \multicolumn{5}{l}{\emph{Signif. Codes: ***: 0.001, **: 0.01, *: 0.05, .: 0.1}}\\
+   \end{tabular}
+   
+   \par \raggedright 
+   \textit{Notes}: This table reports latent variable format from the probit regression. The outcome is 1 for significance at the 5\% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top universities. Top PhD school is the percentage of authors from top PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.
+\end{table}
+
+

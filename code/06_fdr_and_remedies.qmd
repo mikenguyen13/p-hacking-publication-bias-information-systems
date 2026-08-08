@@ -1,0 +1,675 @@
+---
+title: "Local false discovery rates and remedies"
+subtitle: "Section 6.3 -- Table 9"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+editor: visual
+---
+
+# What this file produces
+
+| Output | Exhibit |
+|---|---|
+| `tables/lfdr.tex` | Table 9 |
+
+Section 6 turns from diagnosis to remedy. The local false discovery rate
+calibrates what a given z-statistic implies about the probability that the null
+is true, using an empirical null estimated from the IS corpus itself rather than
+the theoretical N(0,1).
+
+The calibrated-p* and fragility-index analyses at the end of this file are not
+tabulated in the manuscript. They are retained because they were run, and
+because a referee may ask for them; they are clearly marked below.
+
+# Setup
+
+Every file in this package is self-contained: it loads `00_setup.R`, the
+third-party code, and the analysis data, then produces its own outputs. You
+can render them in any order, or render just the one covering the section of
+the paper you care about.
+
+```{r setup}
+#| message: false
+#| warning: false
+
+## Paths, packages, seed, and the table/figure export helpers.
+## Works whether the working directory is code/ (Quarto's default when
+## rendering this file) or the package root.
+if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code", "00_setup.R"))
+```
+
+```{r}
+## Third-party code shipped with this package -- see NOTICE.md for provenance.
+##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
+source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
+
+## Set to TRUE to regenerate the cached intermediate results in
+## data/precomputed/ (z-curve bootstraps, the Elliott et al. tests). These take
+## hours. With RUN_EXPENSIVE = FALSE the shipped cached results are used and
+## every table and figure in the paper still reproduces.
+RUN_EXPENSIVE <- FALSE
+CACHE_DIR     <- if (RUN_EXPENSIVE) DERIVED_DIR else PRECOMP_DIR
+
+## p-curve app writes its input and output files here
+PCURVE_DIR <- file.path(OUTPUT_DIR, "pcurve")
+if (!dir.exists(PCURVE_DIR)) dir.create(PCURVE_DIR, recursive = TRUE)
+```
+
+```{r}
+## Analysis data. See docs/CODEBOOK.md for variable definitions.
+##   articles           : one row per reported statistical test  (7,516 x 72)
+##   articles_author_lv : test x author                          (24,175 x 76)
+articles <- load_articles()
+
+articles_author_lv <- load_articles_author_lv()
+```
+
+Analysis constants shared across every file: the three significance levels the
+paper works at, the caliper/randomisation window half-widths, and the method
+list. They are defined once here so each file runs from a clean session.
+
+```{r}
+percents   <- c(10, 5, 1)
+methods    <- unique(articles$method)
+thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
+deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
+```
+
+`articles_p` is `articles` with the reported p-value filled in from the
+z-statistic wherever it was not reported directly. Several sections work from
+it, so it is derived once here.
+
+```{r}
+z_to_p <- function(z_value, side) {
+  if (side == 2) {
+    p_value <- 2 * (1 - pnorm(abs(z_value)))
+  } else {
+    p_value <- 1 - pnorm(z_value)
+  }
+  return(p_value)
+}
+
+articles_p <- articles %>%
+  mutate(`p-value` = ifelse(is.na(`p-value`), mapply(z_to_p, z_stat, side), `p-value`))
+```
+
+
+# IS-specific
+
+## Local FDR
+
+### 1. μ0\\mu_0 (mu0, or `delta`)
+
+-   This is the **empirical null mean**, i.e., the center of the distribution of "null" z-statistics as estimated from your data.
+
+-   In theory under classical statistics it should be 0, but in practice, across a body of published IS/DID results, the center can shift away from 0 because of reporting bias, selection, or unaccounted covariates.
+
+-   You read it from the `delta` column of `fit$fp0`, typically the `"mlest"` row.
+
+-   Example: if `fit$fp0["mlest", "delta"] = 1.77`, then the null in your IS, DID corpus is centered at z ≈ 1.8, not at 0.
+
+### 2. σ0\\sigma_0 (sigma0, or `sigma`)
+
+-   This is the **empirical null standard deviation**.
+
+-   In theory it should be 1, but often you see inflation (σ0 \> 1), reflecting extra variability, publication selection, or model misspecification in the field.
+
+-   You read it from the `sigma` column of `fit$fp0`.
+
+-   Example: if `fit$fp0["mlest","sigma"] = 1.41`, then null results in IS, DID appear about 40% more variable than the theoretical N(0,1).
+
+### 3. π0\\pi_0 (pi0, or `p0`)
+
+-   This is the estimated **prior probability that a given z comes from the null** (the "null proportion").
+
+-   In theory it lies between 0 and 1, but depending on the estimator, you might see values outside that range (e.g., `thest` row). The `mlest` and `cmest` rows usually give sensible estimates.
+
+-   You read it from the `p0` column.
+
+-   Example: if `fit$fp0["mlest","p0"] = 0.91`, then about 91% of IS, DID z's are estimated to come from the empirical null, and 9% are "nonnull."
+
+### Putting it together
+
+-   μ0≈1.77\\mu_0 \\approx 1.77 (null is shifted right, not centered at zero)
+
+-   σ0≈1.41\\sigma_0 \\approx 1.41 (null is wider than standard normal)
+
+-   π0≈0.91\\pi_0 \\approx 0.91 (most results look like null under this empirical model)
+
+This explains why the local FDR curve makes even moderate z-values (like 2.0) look highly nonnull: relative to a null centered at 1.77 with σ=1.41, a z of 2 is not extreme at all, so almost all weight goes to the nonnull component.
+
+```{r, eval = FALSE}
+library(locfdr)
+
+# z_hist should contain ONLY IS, DID z-scores, standardized consistently
+# for example, all two-sided or all one-sided with a consistent sign rule
+# Remove NA, Inf, and any obvious coding issues
+z_hist <- articles %>%
+  
+  filter(z_stat < 10) %>%
+  mutate(z_stat_2sign = if_else(t < 0 | mu < 0, - z_stat, z_stat)) |> 
+  # group_by(method) %>%
+  # it assumes large sample
+  # filter(n() > 200) |> 
+  filter(!is.na(z_stat_2sign)) |> 
+  pull(z_stat_2sign)
+
+# Fit with an empirical null; nulltype=2 estimates both mean and sd of the null
+fit <- locfdr(z_hist, nulltype = 2, plot = 0)
+
+locfdr(z_hist, nulltype = 2, plot = 1)
+
+# Inspect the estimated empirical null and pi0
+fit$fp0        # estimated pi0
+# The thest row is the theoretical null, delta=0 and sigma=1, and its unconstrained p0 can exceed 1, so ignore that row for reporting.
+
+
+# choose one estimator; here I use MLE
+mu0  <- fit$fp0["mlest", "delta"] # empriical null mean mu0
+sd0  <- fit$fp0["mlest", "sigma"] # empricial null sd sigma0
+pi0  <- fit$fp0["mlest", "p0"]
+# clamp p0 to [0,1] for reporting
+pi0  <- min(max(pi0, 0), 1)
+mu0; sd0; pi0
+
+
+score_lfdr <- function(fit, z_new) {
+  mat <- as.data.frame(fit$mat)
+  # Columns are typically: x, f, f0, lfdr, etc.
+  # Interpolate lfdr at requested z's, clamping at the boundary if needed
+  approx(x = mat$x, y = mat$lfdr, xout = z_new, rule = 2)$y
+}
+
+# Example usage
+z_new <- c(1.64, 1.96, 2.58)
+lfdr_new <- score_lfdr(fit, z_new)
+post_nonnull <- 1 - lfdr_new
+cbind(z_new, lfdr = lfdr_new, post_nonnull = post_nonnull)
+```
+
+```{r}
+# Packages
+library(dplyr)
+library(purrr)
+library(tidyr)
+library(locfdr)
+
+# 0) Prepare signed z for the entire IS corpus
+articles_signed <- articles %>%
+  mutate(
+    z_stat_2sign = if_else(t < 0 | mu < 0, -z_stat, z_stat),
+    z_stat_2sign = if_else(is.finite(z_stat_2sign), z_stat_2sign, NA_real_)
+  ) %>%
+  filter(!is.na(z_stat_2sign), z_stat < 10)
+
+# 1) Helper: fit locfdr on a numeric vector of signed z's and summarize
+fit_locfdr_once <- function(z_vec, thresholds = c(1.64, 1.96, 2.58)) {
+  # Basic guards
+  z_vec <- z_vec[is.finite(z_vec)]
+  stopifnot(length(z_vec) >= 200, any(z_vec < 0), any(z_vec > 0))
+  
+  # Fit empirical null and mixture, use pct = 0 to cover full range if tails are wide
+  # nulltype = 1: empirical null with mean fixed at 0, scale σ0 estimated.
+  # nulltype = 2: empirical null with both mean μ0 and scale σ0 estimated.
+  fit <- locfdr((z_vec), nulltype = 1, plot = 0, pct = 0, df = 12)
+  
+  # Pull empirical null and pi0 from the MLE row
+  mu0 <- as.numeric(fit$fp0["mlest", "delta"])
+  sd0 <- as.numeric(fit$fp0["mlest", "sigma"])
+  pi0 <- as.numeric(fit$fp0["mlest", "p0"])
+  pi0 <- min(max(pi0, 0), 1)
+  
+  # Interpolate lfdr at requested thresholds
+  mat <- as.data.frame(fit$mat)
+  lfdr_at <- approx(x = mat$x, y = mat$lfdr, xout = thresholds, rule = 2)$y
+  
+  tibble(
+    n = length(z_vec),
+    mu0 = mu0,
+    sigma0 = sd0,
+    pi0 = pi0,
+    z = thresholds,
+    lfdr = lfdr_at
+  )
+}
+
+# 2) Overall IS field
+overall_tbl <- fit_locfdr_once(articles_signed$z_stat_2sign) %>%
+  mutate(scope = "IS, all methods")
+
+# 3) Per method with n >= 200
+per_method_tbl <- articles_signed %>%
+  count(method, name = "n") %>%
+  filter(n >= 200) %>%
+  left_join(articles_signed %>% group_by(method) %>% summarise(z_list = list(z_stat_2sign), .groups = "drop"),
+            by = "method") %>%
+  mutate(res = map(z_list, ~fit_locfdr_once(.x))) %>%
+  select(method, res) %>%
+  unnest(res) %>%
+  mutate(scope = method) %>%
+  select(scope, everything(), -method)
+
+# 4) Combine and pivot wide for the three thresholds
+final_tbl <- bind_rows(overall_tbl, per_method_tbl) %>%
+  mutate(z_label = paste0("lfdr_at_z=", format(z, trim = TRUE))) %>%
+  select(scope, n, mu0, sigma0, pi0, z_label, lfdr) %>%
+  pivot_wider(names_from = z_label, values_from = lfdr) %>%
+  arrange(factor(scope, levels = c("IS, all methods", sort(unique(per_method_tbl$scope))))) %>%
+  # Optional: round for presentation
+  mutate(
+    mu0 = round(mu0, 3),
+    sigma0 = round(sigma0, 3),
+    `$\\pi_0$` = round(pi0, 3),
+    `$z=1.64$` = round(`lfdr_at_z=1.64`, 4),
+    `$z=1.96$` = round(`lfdr_at_z=1.96`, 4),
+    `$z=2.58$` = round(`lfdr_at_z=2.58`, 4)
+  ) |> 
+  select(-c(mu0, pi0, sigma0, contains('lfdr')))
+
+
+# 5) Display
+print(final_tbl)
+
+final_tbl |> export_tab(filename = "lfdr",
+                                         caption = "Estimated False Discovery Rates for New Z-Values by Method",
+                                         filepath = file.path(OUTPUT_DIR, "tables"))
+
+# 6) Footnote for manuscript or caption
+cat("\nNote: Methods with fewer than 200 observations are excluded due to sample size constraints for stable empirical-null estimation.\n")
+```
+
+**DO NOT DIRECTLY CHANGE THE TABLE IN LATEX FILE. NEED TO FIX THE COLUMN NAMES**
+
+## Empirical Calibration of P-values
+
+Use historical data to create empirical priors for interpreting new p-values:
+
+```{r}
+# Empirical Bayes adjustment
+library(locfdr)
+
+methods
+journals <- articles$journal |> unique()
+
+
+# Estimate local false discovery rates
+emp_fdr <- locfdr(articles |> filter() |> filter(z_stat < 10) |> pull(z_stat))
+```
+
+emp_fdr\$fdr gives the local fdr for each z-score
+
+Interpretation:
+
+-   If a new study reports p = 0.03 (z = 2.17) (Traditional interpretation: 3 percent chance of seeing this if null is true)
+
+-   The local FDR might be 0.35 (35 percent chance the null IS true, given this result and field history)
+
+-   There is 35 percent probability this is a false positive, given the historical of results in this field.
+
+## Adjust Expectation
+
+1.  Calculate Field-specific FDR: Use the empirical distribution of historical p-values to estimate the field specific FDR:
+
+```{r}
+# Benjamini-Hochberg FDR with empirical null 
+library(qvalue)
+q_obj <- qvalue(articles$`p-value`)
+field_specific_fdr <- q_obj$pi0 # proportion of true nulls
+```
+
+We care about pi0 ($\Pi_0$) - proportion of true nulls
+
+```{r, eval = FALSE}
+# Scenario 1: Field with pi0 = 0.9 (90% of hypotheses are false)
+pi0_high <- 0.9
+prior_true_high <- 1 - pi0_high # 0.1 (only 10% real effects)
+
+# What does p = 0.04 mean here? 
+# USing Bayes' theorem: 
+# P (real effect | p  = 0.04) = P(p = 0.04 | real) * P(real) / P(p=0.04)
+
+power = 0.8 # typical power 
+alpha <- 0.04 # our p-value
+
+# Probability of getting p = 0.04 if effect is real (assuming adaquate power)
+prob_p_if_real <- power 
+
+# Probability of getting p = 0.04 if null is true 
+prob_p_if_null <- alpha
+
+# Positive Predictive Value 
+PPV_high_pi0 <- (prob_p_if_real * prior_true_high) /
+  (prob_p_if_real * prior_true_high + prob_p_if_null * pi0_high)
+
+print(paste0("With pi0 = 0.9, p =0.04 means only ", round(PPV_high_pi0*100, 1), "% chance of real effect"))
+
+# Scenario 2: Field with pi0 = 0.5 (50% of hypotheses are false)
+pi0_low <- 0.5
+prior_true_low <- 1- pi0_low
+
+PPV_low_pi0 <- (prob_p_if_real * prior_true_low) /
+  (prob_p_if_real * prior_true_low + prob_p_if_null * pi0_low)
+
+print(paste0("With pi0 = 0.5, p =0.04 means only ", round(PPV_low_pi0*100, 1), "% chance of real effect"))
+```
+
+## Calibrated p*
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(gt)
+library(qvalue)
+
+# ---------------- Core utilities ----------------
+
+# two_sided_p_from_z <- function(z) {
+#   # Robust two-sided p from z, avoids underflow for huge |z|
+#   # p = 2 * Phi(-|z|)
+#   lp <- pnorm(-abs(z), log.p = TRUE) + log(2)
+#   p  <- exp(lp)
+#   # Clip to open interval (0, 1); SBB bound requires 0 < p <= 1/e
+#   p <- pmin(pmax(p, 1e-300), 0.999999)
+#   return(p)
+# }
+
+bf01_min_sbb <- function(p) {
+  # SBB lower bound: BF01,min = -e * p * log(p), valid for p <= 1/e
+  # We work at p <= 0.05 so this is fine.
+  p <- pmin(p, 1/exp(1) - 1e-12)
+  -exp(1) * p * log(p)
+}
+
+posterior_H0_sbb <- function(p, prior_odds) {
+  BF01   <- bf01_min_sbb(p)
+  O_post <- prior_odds * BF01
+  O_post / (1 + O_post)
+}
+
+# Solve for p* such that posterior_H0_sbb(p*, O0) = target_post
+calibrate_p_star <- function(prior_odds, target_post = 0.05, p_upper = 0.05) {
+  # If even p_upper already achieves target, return p_upper
+  if (posterior_H0_sbb(p_upper, prior_odds) <= target_post) return(p_upper)
+  target_odds <- target_post / (1 - target_post)
+  BF_needed   <- target_odds / prior_odds
+  f <- function(p) bf01_min_sbb(p) - BF_needed
+  out <- tryCatch(uniroot(f, c(1e-12, p_upper))$root, error = function(e) NA_real_)
+  return(out)
+}
+
+# Conservative π0 estimator if qvalue fails: Storey with lambda = 0.5
+pi0_fallback <- function(p) {
+  min(1, mean(p > 0.5) / 0.5)
+}
+
+estimate_pi0 <- function(p) {
+  p <- p[is.finite(p) & p > 0 & p < 1]
+  if (length(p) < 30) return(NA_real_)
+  out <- tryCatch(qvalue::qvalue(p)$pi0, error = function(e) NA_real_)
+  if (!is.finite(out) || is.na(out)) out <- pi0_fallback(p)
+  # Keep π0 within [0.05, 0.99] to avoid degenerate odds in tiny samples
+  out <- max(0.05, min(0.99, out))
+  return(out)
+}
+
+# ---------------- Prepare p values by method ----------------
+
+dfp <- articles_p |>
+  rename(p = `p-value`) |> 
+  select(article, method, z_stat, p, obs) |>
+  drop_na(p)
+
+# ---------------- Method-level priors from data ----------------
+
+priors_by_method <- dfp |>
+  group_by(method) |>
+  summarise(
+    k = n(),
+    pi0_hat = estimate_pi0(p),
+    .groups = "drop"
+  ) |>
+  mutate(
+    prior_odds = ifelse(is.na(pi0_hat), NA_real_, pi0_hat / (1 - pi0_hat))
+  )
+
+# Optional: fill missing priors with a global π0 if some methods have k < 30
+# if (any(is.na(priors_by_method$pi0_hat))) {
+#   pi0_global <- estimate_pi0(dfp$p)
+#   priors_by_method <- priors_by_method |>
+#     mutate(
+#       pi0_hat   = ifelse(is.na(pi0_hat), pi0_global, pi0_hat),
+#       prior_odds = pi0_hat / (1 - pi0_hat)
+#     )
+# }
+
+# ---------------- Table A: conventional thresholds -> posterior ----------------
+
+conventional_p <- c(0.05, 0.01, 0.005, 0.001)
+
+tabA <- priors_by_method |>
+  rowwise() |>
+  mutate(
+    BF01_at_0.05  = bf01_min_sbb(0.05),
+    PostH0_at_0.05 = posterior_H0_sbb(0.05, prior_odds),
+    PostH0_at_0.01 = posterior_H0_sbb(0.01, prior_odds),
+    PostH0_at_0.005 = posterior_H0_sbb(0.005, prior_odds),
+    PostH0_at_0.001 = posterior_H0_sbb(0.001, prior_odds)
+  ) |>
+  ungroup() |>
+  select(method, k, pi0_hat, prior_odds,
+         PostH0_at_0.05, PostH0_at_0.01, PostH0_at_0.005, PostH0_at_0.001)
+
+gtA <- tabA |>
+  mutate(across(c(pi0_hat, prior_odds,
+                  starts_with("PostH0")), ~ round(.x, 3))) |>
+  gt() |>
+  tab_header(title = "Conventional p thresholds mapped to SBB posterior Pr(H0), by method") |>
+  cols_label(
+    method = "Method",
+    k = "k",
+    pi0_hat = "π0 hat",
+    prior_odds = "Prior odds O0",
+    PostH0_at_0.05 = "Posterior H0 at p = .05",
+    PostH0_at_0.01 = "Posterior H0 at p = .01",
+    PostH0_at_0.005 = "Posterior H0 at p = .005",
+    PostH0_at_0.001 = "Posterior H0 at p = .001"
+  )
+
+
+# Columns: π0 is the estimated share of true nulls for that method in your corpus; prior odds O0 equals π0 divided by 1 minus π0; the “Posterior H0 at p = …” columns are worst-case posterior probabilities that the null is true after seeing a study with that p, using the SBB bound.
+# 
+# RD: π0 ≈ 0.093, O0 ≈ 0.103. Even a p of 0.05 leaves posterior Pr(H0) ≈ 0.040. So, under your data-driven prior, conventional 0.05 already implies strong evidence for RD.
+# 
+# IV: π0 ≈ 0.219, O0 ≈ 0.281. At p = 0.05, posterior ≈ 0.103. Evidence at 0.05 is marginal for a 10 percent target; stronger p is advisable.
+# 
+# DID: π0 ≈ 0.272, O0 ≈ 0.373. At p = 0.05, posterior ≈ 0.132. 0.05 is not enough; you need a lower p.
+# 
+# RCT: π0 ≈ 0.357, O0 ≈ 0.555. At p = 0.05, posterior ≈ 0.184. 0.05 is far from sufficient.
+# 
+# SC: π0 ≈ 0.456, O0 ≈ 0.840. At p = 0.05, posterior ≈ 0.255. 0.05 is clearly insufficient for SC under your prior.
+# 
+# At p = 0.01: DID and IV drop below the 5 percent posterior target, RCT does not, SC does not. At p = 0.005: RCT clears the 5 percent target, SC still does not. At p = 0.001: everyone is at or below about 1 percent posterior.
+
+# ---------------- Table B: calibrated p* per method ----------------
+
+targets <- c(`10%` = 0.10, `5%` = 0.05, `1%` = 0.01)
+
+tabB <- priors_by_method |>
+  rowwise() |>
+  mutate(
+    pstar_10 = calibrate_p_star(prior_odds, targets["10%"]),
+    pstar_05 = calibrate_p_star(prior_odds, targets["5%"]),
+    pstar_01 = calibrate_p_star(prior_odds, targets["1%"])
+  ) |>
+  ungroup() |>
+  transmute(
+    method, k, pi0_hat,
+    `p* for 10% posterior H0` = signif(pstar_10, 3),
+    `p* for 5% posterior H0`  = signif(pstar_05, 3),
+    `p* for 1% posterior H0`  = signif(pstar_01, 3)
+  )
+
+gtB <- tabB |>
+  gt() |>
+  tab_header(title = "Calibrated p* achieving target SBB posterior Pr(H0), by method") |>
+  cols_label(
+    method = "Method",
+    k = "k",
+    pi0_hat = "π0 hat"
+  )
+
+# These are the largest p values that keep posterior Pr(H0) at or below the target, given each method’s π0.
+# 
+# Target 10 percent posterior:
+#   
+#   RD: 0.050
+# 
+# IV: 0.0479
+# 
+# DID: 0.0318
+# 
+# RCT: 0.0184
+# 
+# SC: 0.0107
+# 
+# Target 5 percent posterior:
+#   
+#   RD: 0.050
+# 
+# IV: 0.0169
+# 
+# DID: 0.0117
+# 
+# RCT: 0.00705
+# 
+# SC: 0.00423
+# 
+# Target 1 percent posterior:
+#   
+#   RD: 0.00739
+# 
+# IV: 0.00216
+# 
+# DID: 0.00154
+# 
+# RCT: 0.000982
+# 
+# SC: 0.000607
+# 
+# Interpretation: the stricter the method’s estimated π0, the tighter the calibrated threshold. Your corpus implies that RD findings are rarely null, so 0.05 already meets the 5 percent posterior target. SC has the highest π0, so it requires very small p to reach the same posterior guarantee.
+
+# ---------------- Optional: per-study SBB posterior for appendix ----------------
+
+df_study_post <- dfp |>
+  left_join(priors_by_method, by = "method") |>
+  mutate(
+    SBB_posterior_H0 = posterior_H0_sbb(p, prior_odds)
+  ) |>
+  arrange(method, desc(SBB_posterior_H0))
+# write.csv(df_study_post, "appendix_sbb_posterior_by_study.csv", row.names = FALSE)
+
+# To view the tables in RStudio:
+gtA
+gtB
+
+```
+
+
+## Fragility Index
+
+```{r}
+# Load required packages
+library(dplyr)
+library(stats)
+
+# Function to compute fragility index based on z-score and sample size
+compute_fragility <- function(data, z_col = "z", n_col = "n", alpha = 0.05, test_type = "two.sided") {
+  
+  # Get the critical z-value for significance
+  z_crit <- if (test_type == "two.sided") {
+    qnorm(1 - alpha / 2)
+  } else {
+    qnorm(1 - alpha)
+  }
+  
+  data %>%
+    mutate(
+      z_abs = abs(.data[[z_col]]),
+      n_obs = .data[[n_col]],
+      n_fragile = (z_crit / z_abs)^2 * n_obs,
+      fragility_index = n_fragile - n_obs,
+      fragility_ratio = fragility_index / n_obs
+    )
+}
+
+
+
+
+articles_significant <- articles %>%
+  filter(z_stat >= 1.96 & z_stat < 10) %>%
+  compute_fragility(z_col = "z_stat", n_col = "obs") %>%
+  mutate(
+    z_band = case_when(
+      z_stat < 2.5 ~ "1.96–2.5",
+      z_stat < 3.5 ~ "2.5–3.5",
+      TRUE ~ ">3.5"
+    )
+  ) %>%
+  
+  group_by(method, z_band) %>%
+  summarise(
+    median_fragility = median(fragility_index, na.rm = TRUE),
+    mean_fragility = mean(fragility_index, na.rm = TRUE),
+    median_ratio = median(fragility_ratio, na.rm = TRUE),
+    n = n(),
+    .groups = "drop"
+  )
+
+
+articles_nonsig <- articles %>%
+  filter(z_stat < 1.96) %>%
+  compute_fragility(z_col = "z_stat", n_col = "obs") %>%
+  mutate(
+    z_band = case_when(
+      z_stat >= 1.65 ~ "1.65–1.96",
+      z_stat >= 1.0 ~ "1.0–1.65",
+      TRUE ~ "<1.0"
+    )
+  ) %>%
+  group_by(method, z_band) %>%
+  summarise(
+    median_needed = median(fragility_index, na.rm = TRUE),
+    mean_needed = mean(fragility_index, na.rm = TRUE),
+    median_ratio = median(fragility_ratio, na.rm = TRUE),
+    n = n(),
+    .groups = 'drop'
+  )
+
+articles_significant |> 
+  filter(z_band == "1.96–2.5") |> 
+  select(-c(z_band)) |> 
+  rename(
+    `Method` = method,
+    `Median Fragility` = median_fragility,
+    `Mean Fragility` = mean_fragility,
+    `Median Ratio` = median_ratio,
+    `Sample Size (n)` = n
+  ) 
+
+articles_nonsig |> 
+  filter(z_band == "1.65–1.96") |> 
+  select(-c(z_band)) |> 
+  rename(
+    `Method` = method,
+    `Median Needed Fragility` = median_needed,
+    `Mean Needed Fragility` = mean_needed,
+    `Median Ratio` = median_ratio,
+    `Sample Size (n)` = n
+  )
+
+
+```
+

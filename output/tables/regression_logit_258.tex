@@ -1,0 +1,53 @@
+
+\begin{table}[H]
+   \caption{\label{tab:logit_258} Caliper Test (Logit) at the 1 Percent Significance Level}
+   \centering
+   \small
+   \begin{tabular}{lcccc}
+      \tabularnewline \midrule \midrule
+      Dependent Variable: & \multicolumn{4}{c}{Significant}\\
+      Model:             & (1)             & (2)             & (3)             & (4)\\  
+      \midrule
+      \emph{Variables}\\
+      DID                & -0.08           & -0.20           & -0.21           & 0.13\\   
+                         & (0.67)          & (0.60)          & (0.60)          & (0.70)\\   
+      IV                 & -0.27           & -0.39           & -0.41           & -0.20\\   
+                         & (0.63)          & (0.57)          & (0.57)          & (0.67)\\   
+      RCT                & 0.19            & 0.07            & 0.05            & 0.22\\   
+                         & (0.63)          & (0.57)          & (0.57)          & (0.68)\\   
+      SC                 & -3.0$^{*}$      & -3.1$^{*}$      & -3.1$^{*}$      & -1.9\\   
+                         & (1.3)           & (1.3)           & (1.3)           & (1.4)\\   
+      Log(Obs)           & 0.02            & 0.01            & 0.01            & -0.06\\   
+                         & (0.04)          & (0.04)          & (0.04)          & (0.05)\\   
+      Experience         &                 & 0.0003          & 0.0006          & -0.02\\   
+                         &                 & (0.02)          & (0.02)          & (0.02)\\   
+      Top Current School &                 & -0.39           & -0.39           & -0.44\\   
+                         &                 & (0.42)          & (0.42)          & (0.47)\\   
+      Top PhD School     &                 & -0.21           & -0.21           & 0.11\\   
+                         &                 & (0.44)          & (0.44)          & (0.44)\\   
+      Solo               &                 & -0.40           & -0.40           & -0.80\\   
+                         &                 & (0.66)          & (0.67)          & (0.65)\\   
+      Female             &                 &                 & 0.12            & 0.57\\   
+                         &                 &                 & (0.38)          & (0.43)\\   
+      \midrule
+      \emph{Fixed-effects}\\
+      Editor             & Yes             & Yes             & Yes             & Yes\\  
+      Journal            & Yes             & Yes             & Yes             & Yes\\  
+      Year               & Yes             & Yes             & Yes             & Yes\\  
+      \midrule
+      \emph{Fit statistics}\\
+      Observations       & 1,461           & 1,458           & 1,458           & 998\\  
+      Pseudo R$^2$       & 0.95            & 0.95            & 0.95            & 0.98\\  
+      BIC                & 329.7           & 358.5           & 365.9           & 333.6\\  
+      Window             & 2.58 $\pm$ 0.5  & 2.58 $\pm$ 0.5  & 2.58 $\pm$ 0.5  & 2.58 $\pm$ 0.35\\   
+      RD Sig Rate        & 0.49            & 0.49            & 0.49            & 0.48\\  
+      \midrule \midrule
+      \multicolumn{5}{l}{\emph{Clustered (Article) standard-errors in parentheses}}\\
+      \multicolumn{5}{l}{\emph{Signif. Codes: ***: 0.001, **: 0.01, *: 0.05, .: 0.1}}\\
+   \end{tabular}
+   
+   \par \raggedright 
+   \textit{Notes}: This table reports log odds format from the logit regression. The outcome is 1 for significance at the 1\% level. Experience is the average years since authors started their PhDs to publication. Female is the percentage of female authors. Top current school is the percentage of authors at top 100 universities. Top PhD school is the percentage of authors from top 100 PhD programs. Editor indicates if the team has editorial experience. We use the RD method as the baseline since it does not show evidence of p-hacking or publication bias. Robust standard errors, clustered by article, are in parentheses. Observations are weighted by the inverse number of tests in each article.
+\end{table}
+
+
