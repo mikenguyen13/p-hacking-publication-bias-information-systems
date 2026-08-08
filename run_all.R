@@ -1,20 +1,3 @@
-## ---------------------------------------------------------------------------
-## run_all.R -- reproduce every table and figure in the paper
-##
-## From the package root:
-##     Rscript run_all.R
-##
-## Everything is written to output/. Expected wall-clock time is roughly 20-40
-## minutes on a 2023 laptop with the cached intermediates in data/precomputed/
-## (the default). See README.md for how to regenerate those from scratch.
-##
-## The analysis is organised as six Quarto documents, one per section of the
-## paper. Each is self-contained -- it loads 00_setup.R, the third-party code and
-## the data, then writes its own outputs -- so you can render any one of them on
-## its own, or open the one covering the section you care about. See
-## docs/OUTPUT_MAP.md for which file produces which numbered exhibit.
-## ---------------------------------------------------------------------------
-
 if (!file.exists(".replication_root")) {
   stop("Run this from the replication package root directory.", call. = FALSE)
 }

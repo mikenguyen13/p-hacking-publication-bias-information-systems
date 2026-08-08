@@ -2,16 +2,10 @@
 
 Two analysis files ship with this package. Both are R serialised data frames (`readRDS`).
 
-- **`data/articles.rds`** -- one row per statistical test hand-coded from a published article. Author characteristics are aggregated to the article level.
-- **`data/articles_author_lv.rds`** -- the same tests expanded to one row per test x author, carrying that author's individual characteristics.
+- **`data/articles.rds`** one row per statistical test hand-coded from a published article. Author characteristics are aggregated to the article level.
+- **`data/articles_author_lv.rds`** the same tests expanded to one row per test x author, carrying that author's individual characteristics.
 
 Sample: causal-inference tests (DID, IV, RCT, RD, SC) reported in articles published 2000-2023 in ISR, MISQ, JMIS, MS, JAIS, ISJ and JIT.
-
-`docs/CODEBOOK_data_collection.pdf` is the instrument the research assistants used when reading each article; it defines the hand-coded fields (`t`, `mu`, `sd`, `p-value`, `side`, `obs`, `table`, `event_study_graph` and the IV diagnostics) in more detail.
-
-## Scope of the files
-
-Both files carry only the columns the replication code reads, plus the bibliographic keys (`article`, `doi`, `title`, `journal`, `journal_full`, `year`, `method`, `table`) a replicator needs to trace a coded test back to its source article. Intermediate counts from the construction pipeline, unused IV diagnostics, Crossref metadata and abstracts have been dropped. Every retained column is unchanged from the analysis file the paper was produced from.
 
 ## Privacy
 
@@ -19,10 +13,10 @@ Author names and the salary variable are **not** distributed. `full_name` was re
 
 ## Variables
 
-### `articles.rds` (7,516 rows x 50 columns)
+### `articles.rds`
 
 | Variable | Type | Description |
-|-------------------|-------------------|-------------------|
+|------------------------|------------------------|------------------------|
 | `method` | character | Identification method of the test: DID, IV, RCT, RD, SC. |
 | `article` | character | Article key (first author + year + title word); unique per published paper. |
 | `table` | character | Table number in the published article that the test was taken from. |
@@ -74,10 +68,10 @@ Author names and the salary variable are **not** distributed. `full_name` was re
 | `Other` | numeric | Share of authors based elsewhere. |
 | `USA` | numeric | Share of authors based in the United States. |
 
-### `articles_author_lv.rds` (24,175 rows x 43 columns)
+### `articles_author_lv.rds`
 
 | Variable | Type | Description |
-|-------------------|-------------------|-------------------|
+|------------------------|------------------------|------------------------|
 | `method` | character | Identification method of the test: DID, IV, RCT, RD, SC. |
 | `article` | character | Article key (first author + year + title word); unique per published paper. |
 | `table` | character | Table number in the published article that the test was taken from. |

@@ -10,32 +10,23 @@ editor: visual
 
 # What this file produces
 
-| Output | Exhibit |
-|---|---|
-| `tables/marginal_tab.tex` | Table 5 |
-| `tables/regression_logit.tex` | Table EC.9 |
-| `tables/regression_logit_20.tex` | Table EC.10 |
-| `tables/regression_probit.tex` | Table EC.11 |
-| `tables/author_lv.tex` | Table EC.3 |
-| `tables/author_char.tex` | Table EC.4 |
+| Output                                   | Exhibit      |
+|------------------------------------------|--------------|
+| `tables/marginal_tab.tex`                | Table 5      |
+| `tables/regression_logit.tex`            | Table EC.9   |
+| `tables/regression_logit_20.tex`         | Table EC.10  |
+| `tables/regression_probit.tex`           | Table EC.11  |
+| `tables/author_lv.tex`                   | Table EC.3   |
+| `tables/author_char.tex`                 | Table EC.4   |
 | `tables/regression_logit_unweighted.tex` | not reported |
 
-The caliper test compares the number of estimates in a narrow window above and
-below a significance threshold. Under the null of no manipulation the two sides
-should be balanced; excess mass above the threshold is evidence of bunching. The
-RD method is the baseline throughout, because it shows no evidence of p-hacking
-or publication bias.
+The caliper test compares the number of estimates in a narrow window above and below a significance threshold. Under the null of no manipulation the two sides should be balanced; excess mass above the threshold is evidence of bunching. The RD method is the baseline throughout, because it shows no evidence of p-hacking or publication bias.
 
-The remaining caliper tables -- alternative thresholds (EC.7, EC.8), single-method
-articles (EC.12), and the unreported robustness runs -- are in
-`04_caliper_robustness.qmd`.
+The remaining caliper tables -- alternative thresholds (EC.7, EC.8), single-method articles (EC.12), and the unreported robustness runs -- are in `04_caliper_robustness.qmd`.
 
 # Setup
 
-Every file in this package is self-contained: it loads `00_setup.R`, the
-third-party code, and the analysis data, then produces its own outputs. You
-can render them in any order, or render just the one covering the section of
-the paper you care about.
+Every file in this package is self-contained: it loads `00_setup.R`, the third-party code, and the analysis data, then produces its own outputs. You can render them in any order, or render just the one covering the section of the paper you care about.
 
 ```{r setup}
 #| message: false
@@ -73,9 +64,7 @@ articles <- load_articles()
 articles_author_lv <- load_articles_author_lv()
 ```
 
-Analysis constants shared across every file: the three significance levels the
-paper works at, the caliper/randomisation window half-widths, and the method
-list. They are defined once here so each file runs from a clean session.
+Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomisation window half-widths, and the method list. They are defined once here so each file runs from a clean session.
 
 ```{r}
 percents   <- c(10, 5, 1)
@@ -84,9 +73,7 @@ thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
 deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
 ```
 
-`articles_p` is `articles` with the reported p-value filled in from the
-z-statistic wherever it was not reported directly. Several sections work from
-it, so it is derived once here.
+`articles_p` is `articles` with the reported p-value filled in from the z-statistic wherever it was not reported directly. Several sections work from it, so it is derived once here.
 
 ```{r}
 z_to_p <- function(z_value, side) {
@@ -864,14 +851,6 @@ etable(
 
 ```
 
-## Full Sample
-
-See caliper_full_196 (can't use in the manuscript) since it doesn't have results
-
-## First Table
-
-See the first-table-per-article specification in `04_caliper_robustness.qmd` (not used in the manuscript) since it doesn't have results
-
 ## Exclude articles with multiple methods
 
 See the single-method-articles specification in `04_caliper_robustness.qmd`
@@ -1036,4 +1015,3 @@ articles_author_lv |>
   )
   
 ```
-

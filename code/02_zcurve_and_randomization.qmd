@@ -11,7 +11,7 @@ editor: visual
 # What this file produces
 
 | Output | Exhibit |
-|---|---|
+|------------------------------------|------------------------------------|
 | `figures/zcurve/zcurve_plot_extrap.*` | Figure 3 |
 | `figures/zcurve/*` (combined panel) | Figure EC.4 |
 | `pcurve/*` | Figure EC.5 |
@@ -22,28 +22,13 @@ editor: visual
 | `randomization_test/random_5_did.tex` | Table EC.19 |
 | `randomization_test/*` (remaining) | Tables EC.17, EC.18, EC.20-EC.25 |
 
-This file covers three sections that all work from the same distributional
-evidence. **Section 5.1** fits the z-curve, giving the expected replication rate
-(ERR) and expected discovery rate (EDR), and runs the p-curve. **Section 5.2**
-runs the randomization tests, which ask whether the share of estimates just above
-a significance threshold exceeds what symmetric sampling variation would produce.
-**Section 5.4.1** splits DID articles by whether they report an event-study
-graph.
+This file covers three sections that all work from the same distributional evidence. **Section 5.1** fits the z-curve, giving the expected replication rate (ERR) and expected discovery rate (EDR), and runs the p-curve. **Section 5.2** runs the randomization tests, which ask whether the share of estimates just above a significance threshold exceeds what symmetric sampling variation would produce. **Section 5.4.1** splits DID articles by whether they report an event-study graph.
 
-**Long-running steps.** The pooled z-curve uses 500 bootstrap replications, and
-the z-curve is refit separately by method x year and journal x year. Those take
-hours. Their results are cached in `data/precomputed/` and the chunks that
-produce them are switched off by default. Set `RUN_EXPENSIVE <- TRUE` in the
-setup chunk below to regenerate them; fresh results are written to
-`output/derived/` and read back from there, so the shipped cache is never
-overwritten.
+**Long-running steps.** The pooled z-curve uses 500 bootstrap replications, and the z-curve is refit separately by method x year and journal x year. Those take hours. Their results are cached in `data/precomputed/` and the chunks that produce them are switched off by default. Set `RUN_EXPENSIVE <- TRUE` in the setup chunk below to regenerate them; fresh results are written to `output/derived/` and read back from there, so the shipped cache is never overwritten.
 
 # Setup
 
-Every file in this package is self-contained: it loads `00_setup.R`, the
-third-party code, and the analysis data, then produces its own outputs. You
-can render them in any order, or render just the one covering the section of
-the paper you care about.
+Every file in this package is self-contained: it loads `00_setup.R`, the third-party code, and the analysis data, then produces its own outputs. You can render them in any order, or render just the one covering the section of the paper you care about.
 
 ```{r setup}
 #| message: false
@@ -81,9 +66,7 @@ articles <- load_articles()
 articles_author_lv <- load_articles_author_lv()
 ```
 
-Analysis constants shared across every file: the three significance levels the
-paper works at, the caliper/randomisation window half-widths, and the method
-list. They are defined once here so each file runs from a clean session.
+Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomization window half-widths, and the method list. They are defined once here so each file runs from a clean session.
 
 ```{r}
 percents   <- c(10, 5, 1)
@@ -92,9 +75,7 @@ thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
 deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
 ```
 
-`articles_p` is `articles` with the reported p-value filled in from the
-z-statistic wherever it was not reported directly. Several sections work from
-it, so it is derived once here.
+`articles_p` is `articles` with the reported p-value filled in from the z-statistic wherever it was not reported directly. Several sections work from it, so it is derived once here.
 
 ```{r}
 z_to_p <- function(z_value, side) {
@@ -111,7 +92,6 @@ articles_p <- articles %>%
 ```
 
 # P-curve
-
 
 run this first before running the pcurve app to get data. But you only need to get data once.
 
@@ -173,7 +153,7 @@ if number of z-scores (k) is small or for final analysis, run with boostrap defa
 library(zcurve)
 ```
 
-This usually takes long. Don't always rerun it. 
+This usually takes long. Don't always rerun it.
 
 ```{r, eval = RUN_EXPENSIVE}
 results = zcurve(
@@ -192,11 +172,9 @@ summary(results)
 rio::export(results, file.path(DERIVED_DIR, "zcurve_res.rds"))
 ```
 
-
 ```{r}
 results <- rio::import(file.path(CACHE_DIR, "zcurve_res.rds"))
 ```
-
 
 ERR = Expected Replication EDR = Expected Discovery Rate
 
@@ -1269,4 +1247,3 @@ export_tab(
   caption = paste0("Randomization Tests (F = 10)")
 )
 ```
-

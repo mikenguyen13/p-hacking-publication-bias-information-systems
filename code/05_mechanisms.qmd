@@ -10,31 +10,25 @@ editor: visual
 
 # What this file produces
 
-| Output | Exhibit |
-|---|---|
-| `tables/method_significance.tex` | Table EC.13 |
-| `tables/within_paper_method_summary.tex` | Table EC.14 |
-| `tables/mixed_results_05.tex` | Table EC.15 |
-| `tables/fe_model.tex` | Table EC.16 |
-| `figures/sig_rate_by_method.*` | Figure EC.6 |
-| `figures/fstat/*` | Figures 6 and 7 |
-| `tables/freq_tab_fstat.tex` | Table 7 |
-| `figures/p_iv_adj_main.*` | Figure 8 |
-| `figures/rct_n.*`, `figures/rct_est.*` | Figure 9 |
-| `tables/diagnostics.tex` | Table 8 |
-| `tables/tier_analysis.tex` | not reported |
+| Output                                   | Exhibit         |
+|------------------------------------------|-----------------|
+| `tables/method_significance.tex`         | Table EC.13     |
+| `tables/within_paper_method_summary.tex` | Table EC.14     |
+| `tables/mixed_results_05.tex`            | Table EC.15     |
+| `tables/fe_model.tex`                    | Table EC.16     |
+| `figures/sig_rate_by_method.*`           | Figure EC.6     |
+| `figures/fstat/*`                        | Figures 6 and 7 |
+| `tables/freq_tab_fstat.tex`              | Table 7         |
+| `figures/p_iv_adj_main.*`                | Figure 8        |
+| `figures/rct_n.*`, `figures/rct_est.*`   | Figure 9        |
+| `tables/diagnostics.tex`                 | Table 8         |
+| `tables/tier_analysis.tex`               | not reported    |
 
-Section 5.4 asks where the bunching comes from. Three mechanisms are examined in
-turn: articles that report several identification strategies at once
-(Section 5.4.1), the first-stage F-statistics of IV papers (Sections 5.4.2 and
-5.4.3), and heterogeneity across RCTs by realised sample size (Section 5.4.4).
+Section 5.4 asks where the bunching comes from. Three mechanisms are examined in turn: articles that report several identification strategies at once (Section 5.4.1), the first-stage F-statistics of IV papers (Sections 5.4.2 and 5.4.3), and heterogeneity across RCTs by realised sample size (Section 5.4.4).
 
 # Setup
 
-Every file in this package is self-contained: it loads `00_setup.R`, the
-third-party code, and the analysis data, then produces its own outputs. You
-can render them in any order, or render just the one covering the section of
-the paper you care about.
+Every file in this package is self-contained: it loads `00_setup.R`, the third-party code, and the analysis data, then produces its own outputs. You can render them in any order, or render just the one covering the section of the paper you care about.
 
 ```{r setup}
 #| message: false
@@ -72,9 +66,7 @@ articles <- load_articles()
 articles_author_lv <- load_articles_author_lv()
 ```
 
-Analysis constants shared across every file: the three significance levels the
-paper works at, the caliper/randomisation window half-widths, and the method
-list. They are defined once here so each file runs from a clean session.
+Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomisation window half-widths, and the method list. They are defined once here so each file runs from a clean session.
 
 ```{r}
 percents   <- c(10, 5, 1)
@@ -83,9 +75,7 @@ thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
 deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
 ```
 
-`articles_p` is `articles` with the reported p-value filled in from the
-z-statistic wherever it was not reported directly. Several sections work from
-it, so it is derived once here.
+`articles_p` is `articles` with the reported p-value filled in from the z-statistic wherever it was not reported directly. Several sections work from it, so it is derived once here.
 
 ```{r}
 z_to_p <- function(z_value, side) {
@@ -502,10 +492,9 @@ print(paste("- Found", n_distinct(articles_mul_med$method), "different methods")
 print("- Results show variation in significance rates across methods within papers")
 ```
 
-
 # Excess Tests
 
-> basically, we can't use the excess test because the density of the distribution is bounded within 1. 
+> Basically, we can't use the excess test because the density of the distribution is bounded within 1. 
 >
 > and can't use the distortion by Andrews and Kasy (2019) because we don't have independence between mu and sigma one reason is that these two (coefficient and standard error) can be scaled by the same factor, and they can correlate with invalidate the assumption by AK 2019. 
 >
@@ -939,15 +928,9 @@ articles |>
 
 Basically, need to subset only those that are just-identified
 
-The share reported in the paper -- **96.65% of the 209 IV articles are
-just-identified** -- is a share of *articles*, so the denominator is the number
-of distinct articles.
+The share reported in the paper -- **96.65% of the 209 IV articles are just-identified** -- is a share of *articles*, so the denominator is the number of distinct articles.
 
-One article, `belo2016spillovers`, is coded inconsistently: it carries both
-`TRUE` and `FALSE` on `just-identified (1)` across its rows. `unique()` on the
-`(article, just-identified)` pair therefore returns 210 rows for 209 articles,
-and dividing by `nrow()` understates the share (202/210 = 96.19%). Counting
-distinct articles gives the published 202/209 = 96.65%.
+One article, `belo2016spillovers`, is coded inconsistently: it carries both `TRUE` and `FALSE` on `just-identified (1)` across its rows. `unique()` on the `(article, just-identified)` pair therefore returns 210 rows for 209 articles, and dividing by `nrow()` understates the share (202/210 = 96.19%). Counting distinct articles gives the published 202/209 = 96.65%.
 
 ```{r percentage of just-identified model}
 just_id <- articles |>
@@ -1158,17 +1141,9 @@ df_f_just_adj_change %>%
   nice_tab()
 ```
 
-The paper reports that **25 percent of significant test statistics become
-insignificant** after the tF correction. That share is taken over the
-*significant* just-identified IV tests, i.e. those with $z > 1.645$ in
-`df_f_just`, not over the `df_f_just_adj_change` rows (the table above divides
-by the latter and so reports 29.90%).
+The paper reports that **25 percent of significant test statistics become insignificant** after the tF correction. That share is taken over the *significant* just-identified IV tests, i.e. those with $z > 1.645$ in `df_f_just`, not over the `df_f_just_adj_change` rows (the table above divides by the latter and so reports 29.90%).
 
-`df_f_just_adj_change` is smaller than `df_f_just` for two reasons: rows with a
-missing coefficient or standard error cannot be tF-adjusted, and rows whose
-adjusted p-value underflows to zero give `z_stat_adj = Inf` and are dropped.
-Neither kind of row can change significance status, so they belong in the
-denominator but never in the numerator.
+`df_f_just_adj_change` is smaller than `df_f_just` for two reasons: rows with a missing coefficient or standard error cannot be tF-adjusted, and rows whose adjusted p-value underflows to zero give `z_stat_adj = Inf` and are dropped. Neither kind of row can change significance status, so they belong in the denominator but never in the numerator.
 
 ```{r tF share of significant tests that flip}
 n_sig_just <- sum(df_f_just$z_stat > thresholds[1], na.rm = TRUE)   # 617
@@ -1371,4 +1346,3 @@ bunch <- articles_rct %>%
   )
 bunch
 ```
-

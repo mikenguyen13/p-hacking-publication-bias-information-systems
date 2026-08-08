@@ -11,7 +11,7 @@ editor: visual
 # What this file produces
 
 | Output | Exhibit |
-|---|---|
+|------------------------------------|------------------------------------|
 | `build/tables/summary_stat.tex` | Table 1 |
 | `figures/year_dist.*` | Figure EC.1 |
 | `figures/prop_overtime.*` | Figure EC.2 |
@@ -20,14 +20,9 @@ editor: visual
 | `build/tables/ks.tex`, `ks_restrict.tex` | cited in text (Section 4) |
 | `build/tables/avg_test_per_method.tex`, `percent_per_method.tex` | not reported |
 
-The corpus is 7,516 hand-coded statistical tests from 558 articles by 1,087
-authors, published 2000-2023 in the seven leading IS outlets, covering DID, IV,
-RCT, RD and SC identification strategies. This file describes that corpus and
-plots the raw distribution of z-statistics before any formal test is applied.
+This file describes that corpus and plots the raw distribution of z-statistics before any formal test is applied.
 
-The Kolmogorov-Smirnov tables are not numbered exhibits; they support the claim
-in Section 4 that the DID, IV and RCT distributions differ from RD and SC.
-
+The Kolmogorov-Smirnov tables are not numbered exhibits; they support the claim in Section 4 that the DID, IV and RCT distributions differ from RD and SC.
 
 # Setup
 
@@ -67,9 +62,7 @@ articles <- load_articles()
 articles_author_lv <- load_articles_author_lv()
 ```
 
-Analysis constants shared across every file: the three significance levels the
-paper works at, the caliper/randomisation window half-widths, and the method
-list. They are defined once here so each file runs from a clean session.
+Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomisation window half-widths, and the method list. They are defined once here so each file runs from a clean session.
 
 ```{r}
 percents   <- c(10, 5, 1)
@@ -78,9 +71,7 @@ thresholds <- c(qnorm(.95), qnorm(.975), qnorm(.995))
 deltas     <- c(0.5, 0.4, 0.3, 0.2, 0.1, 0.075, 0.05)
 ```
 
-`articles_p` is `articles` with the reported p-value filled in from the
-z-statistic wherever it was not reported directly. Several sections work from
-it, so it is derived once here.
+`articles_p` is `articles` with the reported p-value filled in from the z-statistic wherever it was not reported directly. Several sections work from it, so it is derived once here.
 
 ```{r}
 z_to_p <- function(z_value, side) {
@@ -96,9 +87,7 @@ articles_p <- articles %>%
   mutate(`p-value` = ifelse(is.na(`p-value`), mapply(z_to_p, z_stat, side), `p-value`))
 ```
 
-
 # Corpus size and coverage
-
 
 Percentage of reported coef and mu
 
@@ -123,7 +112,7 @@ hist(articles$num_authors)
 summary(articles)
 ```
 
-Number of unique authors 
+Number of unique authors
 
 ```{r}
 articles_author_lv$author_id |> unique() |> length()
@@ -215,9 +204,6 @@ ggplot(summary_stats_obs, aes(x = year, y = rolling_mean, color = method)) +
   theme_minimal()
 
 ```
-
-
-
 
 # Summary statistics and distribution figures
 

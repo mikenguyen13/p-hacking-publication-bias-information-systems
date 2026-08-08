@@ -11,22 +11,16 @@ editor: visual
 # What this file produces
 
 | Output | Exhibit |
-|---|---|
+|----|----|
 | `tables/regression_logit_164.tex` | Table EC.7 (10% threshold) |
 | `tables/regression_logit_258.tex` | Table EC.8 (1% threshold) |
 | `tables/regression_logit_one_method.tex` | Table EC.12 (single-method articles) |
 | `tables/regression_logit_first_res.tex` | not reported |
 | `tables/regression_logit_did.tex` | not reported |
 
-Every specification here follows the same four steps: build the estimation
-sample, set the caliper `threshold`, source `robust/caliper_models.R` to fit the
-four logit specifications, then format the result. `caliper_models.R` expects
-`articles` and `threshold` to exist in the calling environment and leaves behind
-`res_1`, `res_2_wo_fe`, `res_2`, `res_3`, the window half-widths, the baseline
-significance rates, and the label dictionary `dict`.
+Every specification here follows the same four steps: build the estimation sample, set the caliper `threshold`, source `robust/caliper_models.R` to fit the four logit specifications, then format the result. `caliper_models.R` expects `articles` and `threshold` to exist in the calling environment and leaves behind `res_1`, `res_2_wo_fe`, `res_2`, `res_3`, the window half-widths, the baseline significance rates, and the label dictionary `dict`.
 
-Because each section rebinds `articles` and `threshold`, the sections must be run
-in order from a clean session -- which is what rendering this file does.
+Because each section rebinds `articles` and `threshold`, the sections must be run in order from a clean session -- which is what rendering this file does.
 
 # Setup
 
@@ -37,16 +31,11 @@ in order from a clean session -- which is what rendering this file does.
 if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code", "00_setup.R"))
 ```
 
-
 # Alternative threshold: 10 percent
 
-Table EC.7. The caliper window is centred on `qnorm(.95)` = 1.645 instead of
-1.96. At this threshold no method dummy is significant relative to the RD
-baseline.
+Table EC.7. The caliper window is centred on `qnorm(.95)` = 1.645 instead of 1.96. At this threshold no method dummy is significant relative to the RD baseline.
 
-**This table does not reproduce the published version.** `README.md` records the
-discrepancy: the manuscript reports 1,364 observations in column 1, this code
-produces 1,517. The substantive conclusion is unchanged.
+**This table does not reproduce the published version.** `README.md` records the discrepancy: the manuscript reports 1,364 observations in column 1, this code produces 1,517. The substantive conclusion is unchanged.
 
 ```{r}
 articles  <- load_articles()
@@ -83,14 +72,11 @@ etable(
 )
 ```
 
-
 # Alternative threshold: 1 percent
 
-Table EC.8. The window is centred on `qnorm(.995)` = 2.576. Only SC is
-significantly negative relative to RD.
+Table EC.8. The window is centred on `qnorm(.995)` = 2.576. Only SC is significantly negative relative to RD.
 
-**This table does not reproduce the published version** either -- 1,291
-observations published against 1,461 here. See `README.md`.
+**This table does not reproduce the published version** either -- 1,291 observations published against 1,461 here. See `README.md`.
 
 ```{r}
 articles  <- load_articles()
@@ -127,11 +113,9 @@ etable(
 )
 ```
 
-
 # Single-method articles
 
-Table EC.12. Restricted to articles that use exactly one identification method,
-which removes any within-article comparison across methods from the estimate.
+Table EC.12. Restricted to articles that use exactly one identification method, which removes any within-article comparison across methods from the estimate.
 
 ```{r}
 articles <- load_articles() |>
@@ -172,12 +156,9 @@ etable(
 )
 ```
 
-
 # First table per article-method
 
-Not tabulated in the manuscript. Restricted to the first table reported for each
-article-method pair, which weights each article-method equally regardless of how
-many tables it reports. Note this specification reports three models, not four.
+Not tabulated in the manuscript. Restricted to the first table reported for each article-method pair, which weights each article-method equally regardless of how many tables it reports. Note this specification reports three models, not four.
 
 ```{r}
 articles <- load_articles() |>
@@ -220,13 +201,9 @@ etable(
 )
 ```
 
-
 # DID split by event-study graph
 
-Not tabulated in the manuscript; the corresponding randomization test is
-Table EC.19 and the distribution is Figure 5. DID articles are split by whether
-they include an event-study graph, on the reasoning that convincing referees of
-a policy effect is harder when the raw data give weak visual support.
+Not tabulated in the manuscript; the corresponding randomization test is Table EC.19 and the distribution is Figure 5. DID articles are split by whether they include an event-study graph, on the reasoning that convincing referees of a policy effect is harder when the raw data give weak visual support.
 
 ```{r}
 articles <- load_articles() |>
