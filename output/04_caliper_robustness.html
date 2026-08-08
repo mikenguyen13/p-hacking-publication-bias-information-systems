@@ -293,7 +293,7 @@ method             78.13086  0             Inf</code></pre>
 </section>
 <section id="single-method-articles" class="level1">
 <h1>Single-method articles</h1>
-<p>Table EC.12. Restricted to articles that use exactly one identification method, which removes any within-article comparison across methods from the estimate.</p>
+<p>Restricted to articles that use exactly one identification method, which removes any within-article comparison across methods from the estimate. Not cited in the published main text; it carried an exhibit number in earlier drafts.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>articles <span class="ot">&lt;-</span> <span class="fu">load_articles</span>() <span class="sc">|&gt;</span></span>
 <span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>  <span class="co"># keep articles that use exactly one method</span></span>
@@ -431,7 +431,7 @@ method             149.0628  0             Inf</code></pre>
 </section>
 <section id="did-split-by-event-study-graph" class="level1">
 <h1>DID split by event-study graph</h1>
-<p>Not tabulated in the manuscript; the corresponding randomization test is Table EC.19 and the distribution is Figure 5. DID articles are split by whether they include an event-study graph, on the reasoning that convincing referees of a policy effect is harder when the raw data give weak visual support.</p>
+<p>Not tabulated in the manuscript. The corresponding randomization test is produced by <code>02_zcurve_and_randomization.qmd</code> as <code>random_5_did.tex</code>, and the distribution figure as <code>zstat_did.*</code>; the published article discusses both in Section 5.4.2. DID articles are split by whether they include an event-study graph, on the reasoning that convincing referees of a policy effect is harder when the raw data give weak visual support.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>articles <span class="ot">&lt;-</span> <span class="fu">load_articles</span>() <span class="sc">|&gt;</span></span>
 <span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>  <span class="co"># filter(!is.na(event_study_graph))</span></span>

@@ -16,7 +16,7 @@ editor: visual
 | `tables/other_lit.tex` | Table 5 |
 | `figures/zcurve/zcurve_plot_extrap.jpg` | Figure 3 |
 | `figures/share/share1.96.jpg` | Figure 4 |
-| `figures/zcurve/zcurve_plot.jpg` | Figure EC.4 |
+| `figures/zcurve/zcurve_plot.jpg` | pooled z-curve, fitted region only; appendix |
 | `pcurve/*` | Figure EC.5 |
 | `figures/share/share1.64.jpg`, `share2.58.jpg` | Figures EC.9 and EC.10 |
 | `randomization_test/random_5_weight_art.tex` | Table EC.12 |

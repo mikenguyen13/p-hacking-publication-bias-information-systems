@@ -20,7 +20,7 @@ editor: visual
 | `figures/sig_rate_by_method.*`           | Figure 5         |
 | `figures/rct_n.*`                        | Figure 6a        |
 | `figures/rct_est.*`                      | Figure 6b        |
-| `tables/freq_tab_fstat.tex`              | Table EC.22      |
+| `tables/freq_tab_fstat.tex`              | IV first-stage diagnostics, appendix |
 | `figures/fstat/p_iv_adj_main.*`, `p_iv_adj_appendix.*` | Figure EC.13 |
 | `figures/fstat/f_stat.*`, `f_stat_full.*`, `fstat_zstat.*` | IV diagnostics, appendix |
 | `figures/mean_sample_size.*`             | not reported     |

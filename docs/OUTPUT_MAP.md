@@ -45,6 +45,22 @@ Each `export_fig()` call writes both a `.pdf` and a `.jpg`.
 
 ## Online appendix (EC)
 
+> **How these were established.** The published PDF available to us is the main
+> text only (pages 1-38 of 97), so the appendix captions could not be read
+> directly. The **table** numbers below were derived by taking the Round 2
+> appendix captions, applying the two structural changes the published version
+> makes -- Round 2 Table EC.12 (single-method caliper) dropped, and Round 2
+> Tables EC.13-EC.16 promoted to main-body Tables 7-10, a shift of five after
+> EC.11 -- and then checking the result against all nine randomization-table
+> cross-references in the published main text. All nine agree, as do the five
+> caliper references (EC.7-EC.11) and the author-characteristics pair
+> (EC.3, EC.4). Treat the table numbers as verified.
+>
+> The **figure** numbers are less certain. The same shift accounts for
+> Figures EC.4-EC.10, but the published text cites Figures EC.13 and EC.15,
+> which is higher than the shift predicts -- figures were evidently inserted
+> into the published appendix. Rows below that depend on that region are marked.
+
 | File | Exhibit |
 |------------------------------------|------------------------------------|
 | `tables/author_lv.tex` | Table EC.3 · Author Characteristics |
@@ -63,8 +79,8 @@ Each `export_fig()` call writes both a `.pdf` and a `.jpg`.
 | `tables/randomization_test/random_10_weight_art.tex` | Table EC.18 · Randomization, weighted, 10% |
 | `tables/randomization_test/robustness/random/random_one_1.tex` | Table EC.19 · One test per table, 1% |
 | `tables/randomization_test/robustness/random/random_one_10.tex` | Table EC.20 · One test per table, 10% |
-| `tables/freq_tab_fstat.tex` | Table EC.22 · First-stage *F* and *t*² at conventional critical values |
-| `figures/zcurve/zcurve_plot.jpg` | Figure EC.4 · *z*-curve, fitted region only |
+| `tables/freq_tab_fstat.tex` | First-stage *F* and *t*² at conventional critical values. Main-body Table 7 in Round 2; moved to the appendix, exact EC number not established |
+| `figures/zcurve/zcurve_plot.jpg` | Pooled *z*-curve, fitted region only. Figure EC.4 is the *per-method* panel, which comes from the `RUN_EXPENSIVE` loop, not this file |
 | `output/pcurve/*` | Figure EC.5 · p-curve |
 | `build/figures/p_zstat_weight.{pdf,jpg}` | Figure EC.6 · Weighted *z*-statistics |
 | `build/figures/zstat_bymethod_weight.{pdf,jpg}` | Figure EC.8 · Weighted, by method |

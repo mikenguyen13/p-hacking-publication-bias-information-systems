@@ -122,7 +122,7 @@ etable(
 
 # Single-method articles
 
-Table EC.12. Restricted to articles that use exactly one identification method, which removes any within-article comparison across methods from the estimate.
+Restricted to articles that use exactly one identification method, which removes any within-article comparison across methods from the estimate. Not cited in the published main text; it carried an exhibit number in earlier drafts.
 
 ```{r}
 articles <- load_articles() |>
@@ -210,7 +210,7 @@ etable(
 
 # DID split by event-study graph
 
-Not tabulated in the manuscript; the corresponding randomization test is Table EC.19 and the distribution is Figure 5. DID articles are split by whether they include an event-study graph, on the reasoning that convincing referees of a policy effect is harder when the raw data give weak visual support.
+Not tabulated in the manuscript. The corresponding randomization test is produced by `02_zcurve_and_randomization.qmd` as `random_5_did.tex`, and the distribution figure as `zstat_did.*`; the published article discusses both in Section 5.4.2. DID articles are split by whether they include an event-study graph, on the reasoning that convincing referees of a policy effect is harder when the raw data give weak visual support.
 
 ```{r}
 articles <- load_articles() |>
