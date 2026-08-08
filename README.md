@@ -1,6 +1,6 @@
 # p-Hacking and Publication Bias in Design-Based Causal Studies in Information Systems — Replication Package
 
-[![DOI](https://img.shields.io/badge/DOI-10.1287%2Fisre.2024.1365-blue)](https://doi.org/10.1287/isre.2024.1365) [![Journal](https://img.shields.io/badge/Information%20Systems%20Research-INFORMS-004b87)](https://pubsonline.informs.org/journal/isre) [![Code license: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE) [![Data license: CC BY 4.0](https://img.shields.io/badge/data-CC%20BY%204.0-orange)](https://creativecommons.org/licenses/by/4.0/) [![R 4.4.3](https://img.shields.io/badge/R-4.4.3-276DC3)](https://www.r-project.org/)
+[![Article DOI](https://img.shields.io/badge/article-10.1287%2Fisre.2024.1365-blue)](https://doi.org/10.1287/isre.2024.1365) [![Zenodo DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21855537.svg)](https://doi.org/10.5281/zenodo.21855537) [![Journal](https://img.shields.io/badge/Information%20Systems%20Research-INFORMS-004b87)](https://pubsonline.informs.org/journal/isre) [![Code license: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE) [![Data license: CC BY 4.0](https://img.shields.io/badge/data-CC%20BY%204.0-orange)](https://creativecommons.org/licenses/by/4.0/) [![R 4.4.3](https://img.shields.io/badge/R-4.4.3-276DC3)](https://www.r-project.org/)
 
 Data and code that reproduce every table and figure in:
 
@@ -155,7 +155,9 @@ Code is released under the MIT License (`LICENSE`). The data are released under 
 
 ## Citation
 
-If you use this package, please cite the article:
+Please cite **both** the article and this package.
+
+**The article:**
 
 > Nguyen, M., & Nguyen, M. (2026). p-Hacking and publication bias in design-based causal studies in information systems. *Information Systems Research.* <https://doi.org/10.1287/isre.2024.1365>
 
@@ -166,9 +168,26 @@ If you use this package, please cite the article:
   journal = {Information Systems Research},
   year    = {2026},
   doi     = {10.1287/isre.2024.1365},
-  url     = {https://doi.org/10.1287/isre.2024.1365},
-  note    = {Replication package: see CITATION.cff}
+  url     = {https://doi.org/10.1287/isre.2024.1365}
 }
 ```
+
+**The replication package:**
+
+> Nguyen, M., & Nguyen, M. (2026). *Replication package for "p-Hacking and Publication Bias in Design-Based Causal Studies in Information Systems"* (v1.0.0) \[Software\]. Zenodo. <https://doi.org/10.5281/zenodo.21855537>
+
+``` bibtex
+@software{nguyen2026phacking_package,
+  title     = {Replication package for "p-Hacking and Publication Bias in Design-Based Causal Studies in Information Systems"},
+  author    = {Nguyen, Mike and Nguyen, Minh},
+  year      = {2026},
+  publisher = {Zenodo},
+  version   = {v1.0.0},
+  doi       = {10.5281/zenodo.21855537},
+  url       = {https://doi.org/10.5281/zenodo.21855537}
+}
+```
+
+`10.5281/zenodo.21855537` is the concept DOI and always resolves to the latest version. To cite this exact release, use `10.5281/zenodo.21855538`.
 
 GitHub renders a “Cite this repository” button from `CITATION.cff`.

@@ -50,8 +50,19 @@ keywords:
   - weak instruments
   - R
 license: MIT
-# repository-code: "https://github.com/<user>/<repo>"      # TODO: add after first push
-# url: "https://github.com/<user>/<repo>"                  # TODO: add after first push
+version: v1.0.0
+doi: 10.5281/zenodo.21855537
+repository-code: "https://github.com/mikenguyen13/p-hacking-publication-bias-information-systems"
+url: "https://github.com/mikenguyen13/p-hacking-publication-bias-information-systems"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.21855537
+    description: >-
+      Concept DOI -- always resolves to the latest version of this
+      replication package.
+  - type: doi
+    value: 10.5281/zenodo.21855538
+    description: Version DOI for release v1.0.0.
 preferred-citation:
   type: article
   title: >-
