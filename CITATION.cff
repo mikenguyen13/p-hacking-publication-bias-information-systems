@@ -18,12 +18,7 @@ authors:
     family-names: Nguyen
     email: minhnguyen@fau.edu
     affiliation: College of Business, Florida Atlantic University
-    # UNCONFIRMED -- ask the coauthor before uncommenting.
-    # 0000-0001-5940-8877 is the only "Minh Nguyen" in ORCID with a
-    # Florida Atlantic University affiliation (Assistant Professor from
-    # 2025, previously University of Hawaii at Manoa). That record lists
-    # no works, so it could not be confirmed against this paper.
-    # orcid: "https://orcid.org/0000-0001-5940-8877"
+    orcid: "https://orcid.org/0000-0001-5940-8877"
 abstract: >-
   Data and code that reproduce every table and figure in
   "p-Hacking and Publication Bias in Design-Based Causal Studies
@@ -71,6 +66,7 @@ preferred-citation:
         California
     - given-names: Minh
       family-names: Nguyen
+      orcid: "https://orcid.org/0000-0001-5940-8877"
       affiliation: College of Business, Florida Atlantic University
   journal: Information Systems Research
   publisher:
