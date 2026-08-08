@@ -41,7 +41,7 @@ Rscript -e 'renv::restore()'
 Rscript run_all.R
 ```
 
-Output lands in `output/`. A full run takes about 3.5 minutes with the cached intermediates in `data/precomputed/` (the default).
+Output lands in `output/`. A full run takes roughly 4-6 minutes with the cached intermediates in `data/precomputed/` (the default).
 
 If you prefer not to use `renv`, `Rscript code/install_dependencies.R` installs the same packages at whatever versions are current — see Environment below for the two places where that matters.
 
@@ -77,9 +77,7 @@ To work interactively, open `replication.Rproj` and render whichever document in
 │   └── precomputed/              cached results of the long-running steps
 ├── docs/
 │   ├── CODEBOOK.md               every variable and its definition
-│   ├── CODEBOOK_data_collection.pdf   the coding instrument
-│   ├── OUTPUT_MAP.md             which file produces which numbered exhibit
-│   └── REPLICATION_CHECK.md      table-by-table verification
+│   └── OUTPUT_MAP.md             which file produces which numbered exhibit
 ├── output/                       everything the code writes
 └── LICENSE
 ```

@@ -1,0 +1,23 @@
+# Language statistics
+#
+# Without these rules GitHub reports this repository as ~89% HTML, because
+# output/ contains the six rendered Quarto reports. Those are build products,
+# not source. Marking them generated keeps the language bar showing R, which is
+# what the repository actually is, and collapses them in diffs.
+
+output/**            linguist-generated=true
+*.html               linguist-documentation=true
+
+# Third-party code redistributed here, see NOTICE.md. Not ours, and should not
+# count toward the language statistics.
+code/third_party/**  linguist-vendored=true
+renv/activate.R      linguist-vendored=true
+
+# Quarto sources are the analysis. Count them as R.
+*.qmd                linguist-language=R
+*.qmd                linguist-detectable=true
+
+# Keep binary analysis files out of diffs.
+*.rds                binary
+*.xlsx               binary
+*.pdf                binary

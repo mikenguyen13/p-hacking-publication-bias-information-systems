@@ -135,7 +135,7 @@ window.Quarto = {
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Local false discovery rates and remedies</h1>
-<p class="subtitle lead">Section 6.3 – Table 9</p>
+<p class="subtitle lead">Section 5.5 – Table 12</p>
 </div>
 
 
@@ -164,11 +164,11 @@ window.Quarto = {
 <tbody>
 <tr class="odd">
 <td><code>tables/lfdr.tex</code></td>
-<td>Table 9</td>
+<td>Table 12</td>
 </tr>
 </tbody>
 </table>
-<p>Section 6 turns from diagnosis to remedy. The local false discovery rate calibrates what a given z-statistic implies about the probability that the null is true, using an empirical null estimated from the IS corpus itself rather than the theoretical N(0,1).</p>
+<p>Section 6 turns from diagnosis to remedy. The local false discovery rate calibrates what a given z-statistic implies about the probability that the null is true, using an empirical null estimated from the IS corpus itself rather than the theoretical <span class="math inline">\(N(0,1)\)</span>.</p>
 <p>The calibrated-p* and fragility-index analyses at the end of this file are not tabulated in the manuscript. They are retained because they were run, and because a referee may ask for them; they are clearly marked below.</p>
 </section>
 <section id="setup" class="level1">
@@ -181,7 +181,7 @@ window.Quarto = {
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(<span class="st">"00_setup.R"</span>)) <span class="fu">source</span>(<span class="st">"00_setup.R"</span>) <span class="cf">else</span> <span class="fu">source</span>(<span class="fu">file.path</span>(<span class="st">"code"</span>, <span class="st">"00_setup.R"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see </span><span class="al">NOTICE</span><span class="do">.md for provenance.</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see the README for provenance.</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="do">##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson &amp; Simmons)</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="fu">file.path</span>(CODE_DIR, <span class="st">"third_party"</span>, <span class="st">"pcurve_app.R"</span>))</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
@@ -204,7 +204,7 @@ window.Quarto = {
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>articles_author_lv <span class="ot">&lt;-</span> <span class="fu">load_articles_author_lv</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<p>Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomisation window half-widths, and the method list. They are defined once here so each file runs from a clean session.</p>
+<p>Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomization window half-widths, and the method list. They are defined once here so each file runs from a clean session.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>percents   <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">10</span>, <span class="dv">5</span>, <span class="dv">1</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>methods    <span class="ot">&lt;-</span> <span class="fu">unique</span>(articles<span class="sc">$</span>method)</span>
@@ -233,7 +233,7 @@ window.Quarto = {
 <section id="μ0mu_0-mu0-or-delta" class="level3">
 <h3 class="anchored" data-anchor-id="μ0mu_0-mu0-or-delta">1. μ0\mu_0 (mu0, or <code>delta</code>)</h3>
 <ul>
-<li><p>This is the <strong>empirical null mean</strong>, i.e., the center of the distribution of “null” z-statistics as estimated from your data.</p></li>
+<li><p>This is the empirical null mean, i.e., the center of the distribution of “null” z-statistics as estimated from your data.</p></li>
 <li><p>In theory under classical statistics it should be 0, but in practice, across a body of published IS/DID results, the center can shift away from 0 because of reporting bias, selection, or unaccounted covariates.</p></li>
 <li><p>You read it from the <code>delta</code> column of <code>fit$fp0</code>, typically the <code>"mlest"</code> row.</p></li>
 <li><p>Example: if <code>fit$fp0["mlest", "delta"] = 1.77</code>, then the null in your IS, DID corpus is centered at z ≈ 1.8, not at 0.</p></li>
@@ -242,7 +242,7 @@ window.Quarto = {
 <section id="σ0sigma_0-sigma0-or-sigma" class="level3">
 <h3 class="anchored" data-anchor-id="σ0sigma_0-sigma0-or-sigma">2. σ0\sigma_0 (sigma0, or <code>sigma</code>)</h3>
 <ul>
-<li><p>This is the <strong>empirical null standard deviation</strong>.</p></li>
+<li><p>This is the empirical null standard deviation.</p></li>
 <li><p>In theory it should be 1, but often you see inflation (σ0 &gt; 1), reflecting extra variability, publication selection, or model misspecification in the field.</p></li>
 <li><p>You read it from the <code>sigma</code> column of <code>fit$fp0</code>.</p></li>
 <li><p>Example: if <code>fit$fp0["mlest","sigma"] = 1.41</code>, then null results in IS, DID appear about 40% more variable than the theoretical N(0,1).</p></li>
@@ -251,7 +251,7 @@ window.Quarto = {
 <section id="π0pi_0-pi0-or-p0" class="level3">
 <h3 class="anchored" data-anchor-id="π0pi_0-pi0-or-p0">3. π0\pi_0 (pi0, or <code>p0</code>)</h3>
 <ul>
-<li><p>This is the estimated <strong>prior probability that a given z comes from the null</strong> (the “null proportion”).</p></li>
+<li><p>This is the estimated prior probability that a given z comes from the null (the “null proportion”).</p></li>
 <li><p>In theory it lies between 0 and 1, but depending on the estimator, you might see values outside that range (e.g., <code>thest</code> row). The <code>mlest</code> and <code>cmest</code> rows usually give sensible estimates.</p></li>
 <li><p>You read it from the <code>p0</code> column.</p></li>
 <li><p>Example: if <code>fit$fp0["mlest","p0"] = 0.91</code>, then about 91% of IS, DID z’s are estimated to come from the empirical null, and 9% are “nonnull.”</p></li>
@@ -260,9 +260,9 @@ window.Quarto = {
 <section id="putting-it-together" class="level3">
 <h3 class="anchored" data-anchor-id="putting-it-together">Putting it together</h3>
 <ul>
-<li><p>μ0≈1.77\mu_0 \approx 1.77 (null is shifted right, not centered at zero)</p></li>
-<li><p>σ0≈1.41\sigma_0 \approx 1.41 (null is wider than standard normal)</p></li>
-<li><p>π0≈0.91\pi_0 \approx 0.91 (most results look like null under this empirical model)</p></li>
+<li><p><span class="math inline">\(\mu_0 \approx 1.77\)</span> (null is shifted right, not centered at zero)</p></li>
+<li><p><span class="math inline">\(\sigma_0 \approx 1.41\)</span> (null is wider than standard normal)</p></li>
+<li><p><span class="math inline">\(\pi_0 \approx 0.91\)</span> (most results look like null under this empirical model)</p></li>
 </ul>
 <p>This explains why the local FDR curve makes even moderate z-values (like 2.0) look highly nonnull: relative to a null centered at 1.77 with σ=1.41, a z of 2 is not extreme at all, so almost all weight goes to the nonnull component.</p>
 <div class="cell">
@@ -423,7 +423,7 @@ Caused by warning in `locfdr()`:
 Note: Methods with fewer than 200 observations are excluded due to sample size constraints for stable empirical-null estimation.</code></pre>
 </div>
 </div>
-<p><strong>DO NOT DIRECTLY CHANGE THE TABLE IN LATEX FILE. NEED TO FIX THE COLUMN NAMES</strong></p>
+<p>DO NOT DIRECTLY CHANGE THE TABLE IN LATEX FILE. NEED TO FIX THE COLUMN NAMES</p>
 </section>
 </section>
 <section id="empirical-calibration-of-p-values" class="level2">

@@ -1,6 +1,6 @@
 ---
 title: "Descriptives and test-statistic plots"
-subtitle: "Sections 3-4 -- Table 1, Figures 1 and 2, Figures EC.1-EC.3"
+subtitle: "Sections 3-4 -- Table 2, Figures 1 and 2"
 format:
   html:
     toc: true
@@ -12,13 +12,16 @@ editor: visual
 
 | Output | Exhibit |
 |------------------------------------|------------------------------------|
-| `build/tables/summary_stat.tex` | Table 1 |
-| `figures/year_dist.*` | Figure EC.1 |
-| `figures/prop_overtime.*` | Figure EC.2 |
-| `figures/mean_sample_size.*` | Figure EC.3 |
-| `figures/zstat_*.*` | Figures 1 and 2 |
+| `build/tables/summary_stat.tex` | Table 2 |
+| `build/figures/zstat_topjournals.*` | Figure 1 (all papers; the filename is a leftover) |
+| `build/figures/zstat_bymethod.*` | Figure 2 |
+| `build/figures/p_zstat_weight.*` | Figure EC.6 |
+| `build/figures/zstat_bymethod_weight.*` | Figure EC.8 |
 | `build/tables/ks.tex`, `ks_restrict.tex` | cited in text (Section 4) |
+| `build/figures/year_dist.*`, `prop_overtime*.*`, `raw_overtime.*`, `zstat_overtime.*`, `zstat_did.*`, `z_stat_bymethod_*.*` | descriptive, not all reported |
 | `build/tables/avg_test_per_method.tex`, `percent_per_method.tex` | not reported |
+
+Exhibit numbers follow the published article. See `docs/OUTPUT_MAP.md`.
 
 This file describes that corpus and plots the raw distribution of z-statistics before any formal test is applied.
 
@@ -37,7 +40,7 @@ if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code"
 ```
 
 ```{r}
-## Third-party code shipped with this package -- see NOTICE.md for provenance.
+## Third-party code shipped with this package -- see the README for provenance.
 ##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
 source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
 

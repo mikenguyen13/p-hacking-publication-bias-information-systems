@@ -87,8 +87,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   <li><a href="#regression-caliper-test" id="toc-regression-caliper-test" class="nav-link" data-scroll-target="#regression-caliper-test">Regression (Caliper test)</a>
   <ul class="collapse">
   <li><a href="#alternative-measure-of-top-school" id="toc-alternative-measure-of-top-school" class="nav-link" data-scroll-target="#alternative-measure-of-top-school">Alternative Measure of Top School</a></li>
-  <li><a href="#full-sample" id="toc-full-sample" class="nav-link" data-scroll-target="#full-sample">Full Sample</a></li>
-  <li><a href="#first-table" id="toc-first-table" class="nav-link" data-scroll-target="#first-table">First Table</a></li>
   <li><a href="#exclude-articles-with-multiple-methods" id="toc-exclude-articles-with-multiple-methods" class="nav-link" data-scroll-target="#exclude-articles-with-multiple-methods">Exclude articles with multiple methods</a></li>
   <li><a href="#article-and-author-characteristics" id="toc-article-and-author-characteristics" class="nav-link" data-scroll-target="#article-and-author-characteristics">Article And Author Characteristics</a></li>
   </ul></li>
@@ -100,7 +98,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Caliper tests</h1>
-<p class="subtitle lead">Section 5.3 – Table 5, Tables EC.7-EC.12</p>
+<p class="subtitle lead">Section 5.3 – Table 6, Tables EC.3, EC.4, EC.9-EC.11</p>
 </div>
 
 
@@ -129,7 +127,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><code>tables/marginal_tab.tex</code></td>
-<td>Table 5</td>
+<td>Table 6</td>
 </tr>
 <tr class="even">
 <td><code>tables/regression_logit.tex</code></td>
@@ -170,7 +168,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(<span class="st">"00_setup.R"</span>)) <span class="fu">source</span>(<span class="st">"00_setup.R"</span>) <span class="cf">else</span> <span class="fu">source</span>(<span class="fu">file.path</span>(<span class="st">"code"</span>, <span class="st">"00_setup.R"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see </span><span class="al">NOTICE</span><span class="do">.md for provenance.</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see the README for provenance.</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="do">##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson &amp; Simmons)</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="fu">file.path</span>(CODE_DIR, <span class="st">"third_party"</span>, <span class="st">"pcurve_app.R"</span>))</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
@@ -1075,14 +1073,6 @@ method                99.09823  0             Inf</code></pre>
 <span id="cb61-27"><a href="#cb61-27" aria-hidden="true" tabindex="-1"></a>  <span class="at">file =</span> <span class="fu">file.path</span>(OUTPUT_DIR, <span class="st">"tables"</span>, <span class="st">"regression_logit_20.tex"</span>)</span>
 <span id="cb61-28"><a href="#cb61-28" aria-hidden="true" tabindex="-1"></a>) </span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-</section>
-<section id="full-sample" class="level2">
-<h2 class="anchored" data-anchor-id="full-sample">Full Sample</h2>
-<p>See caliper_full_196 (can’t use in the manuscript) since it doesn’t have results</p>
-</section>
-<section id="first-table" class="level2">
-<h2 class="anchored" data-anchor-id="first-table">First Table</h2>
-<p>See the first-table-per-article specification in <code>04_caliper_robustness.qmd</code> (not used in the manuscript) since it doesn’t have results</p>
 </section>
 <section id="exclude-articles-with-multiple-methods" class="level2">
 <h2 class="anchored" data-anchor-id="exclude-articles-with-multiple-methods">Exclude articles with multiple methods</h2>

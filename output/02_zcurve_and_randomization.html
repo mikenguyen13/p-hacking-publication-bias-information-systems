@@ -107,7 +107,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Z-curve, p-curve, and randomization tests</h1>
-<p class="subtitle lead">Sections 5.1, 5.2 and 5.4.1 – Tables 3, 4, 6; Figures 3, 4, 5; Tables EC.17-EC.25</p>
+<p class="subtitle lead">Sections 5.1 and 5.2 – Tables 4 and 5; Figures 3 and 4</p>
 </div>
 
 
@@ -139,44 +139,69 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td><code>figures/zcurve/zcurve_plot_extrap.*</code></td>
-<td>Figure 3</td>
-</tr>
-<tr class="even">
-<td><code>figures/zcurve/*</code> (combined panel)</td>
-<td>Figure EC.4</td>
-</tr>
-<tr class="odd">
-<td><code>pcurve/*</code></td>
-<td>Figure EC.5</td>
-</tr>
-<tr class="even">
 <td><code>randomization_test/robustness/sampling_uncertainty/random_5.tex</code></td>
-<td>Table 3</td>
-</tr>
-<tr class="odd">
-<td><code>tables/other_lit.tex</code></td>
 <td>Table 4</td>
 </tr>
 <tr class="even">
-<td><code>randomization_test/fstat/random_f.tex</code></td>
-<td>Table 6</td>
+<td><code>tables/other_lit.tex</code></td>
+<td>Table 5</td>
 </tr>
 <tr class="odd">
-<td><code>figures/share/*</code></td>
-<td>Figures 4, EC.10, EC.11</td>
+<td><code>figures/zcurve/zcurve_plot_extrap.jpg</code></td>
+<td>Figure 3</td>
+</tr>
+<tr class="even">
+<td><code>figures/share/share1.96.jpg</code></td>
+<td>Figure 4</td>
+</tr>
+<tr class="odd">
+<td><code>figures/zcurve/zcurve_plot.jpg</code></td>
+<td>Figure EC.4</td>
+</tr>
+<tr class="even">
+<td><code>pcurve/*</code></td>
+<td>Figure EC.5</td>
+</tr>
+<tr class="odd">
+<td><code>figures/share/share1.64.jpg</code>, <code>share2.58.jpg</code></td>
+<td>Figures EC.9 and EC.10</td>
+</tr>
+<tr class="even">
+<td><code>randomization_test/random_5_weight_art.tex</code></td>
+<td>Table EC.12</td>
+</tr>
+<tr class="odd">
+<td><code>randomization_test/robustness/random/random_one_5.tex</code></td>
+<td>Table EC.13</td>
 </tr>
 <tr class="even">
 <td><code>randomization_test/random_5_did.tex</code></td>
-<td>Table EC.19</td>
+<td>Table EC.14</td>
+</tr>
+<tr class="odd">
+<td><code>randomization_test/random_1.tex</code>, <code>random_10.tex</code></td>
+<td>Tables EC.15 and EC.16</td>
+</tr>
+<tr class="even">
+<td><code>randomization_test/random_1_weight_art.tex</code>, <code>random_10_weight_art.tex</code></td>
+<td>Tables EC.17 and EC.18</td>
+</tr>
+<tr class="odd">
+<td><code>randomization_test/robustness/random/random_one_1.tex</code>, <code>random_one_10.tex</code></td>
+<td>Tables EC.19 and EC.20</td>
+</tr>
+<tr class="even">
+<td><code>randomization_test/fstat/random_f.tex</code></td>
+<td>not reported in the published article</td>
 </tr>
 <tr class="odd">
 <td><code>randomization_test/*</code> (remaining)</td>
-<td>Tables EC.17, EC.18, EC.20-EC.25</td>
+<td>unreported variants</td>
 </tr>
 </tbody>
 </table>
-<p>This file covers three sections that all work from the same distributional evidence. <strong>Section 5.1</strong> fits the z-curve, giving the expected replication rate (ERR) and expected discovery rate (EDR), and runs the p-curve. <strong>Section 5.2</strong> runs the randomization tests, which ask whether the share of estimates just above a significance threshold exceeds what symmetric sampling variation would produce. <strong>Section 5.4.1</strong> splits DID articles by whether they report an event-study graph.</p>
+<p>Exhibit numbers follow the published article. See <code>docs/OUTPUT_MAP.md</code>.</p>
+<p>This file covers two sections that work from the same distributional evidence. <strong>Section 5.1</strong> fits the z-curve, giving the expected replication rate (ERR) and expected discovery rate (EDR), and runs the p-curve. <strong>Section 5.2</strong> runs the randomization tests, which ask whether the share of estimates just above a significance threshold exceeds what symmetric sampling variation would produce. It also splits DID articles by whether they report an event-study graph, which the published article discusses in Section 5.4.2 and tabulates as Table EC.14.</p>
 <p><strong>Long-running steps.</strong> The pooled z-curve uses 500 bootstrap replications, and the z-curve is refit separately by method x year and journal x year. Those take hours. Their results are cached in <code>data/precomputed/</code> and the chunks that produce them are switched off by default. Set <code>RUN_EXPENSIVE &lt;- TRUE</code> in the setup chunk below to regenerate them; fresh results are written to <code>output/derived/</code> and read back from there, so the shipped cache is never overwritten.</p>
 </section>
 <section id="setup" class="level1">
@@ -189,7 +214,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(<span class="st">"00_setup.R"</span>)) <span class="fu">source</span>(<span class="st">"00_setup.R"</span>) <span class="cf">else</span> <span class="fu">source</span>(<span class="fu">file.path</span>(<span class="st">"code"</span>, <span class="st">"00_setup.R"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see </span><span class="al">NOTICE</span><span class="do">.md for provenance.</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see the README for provenance.</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="do">##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson &amp; Simmons)</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="fu">file.path</span>(CODE_DIR, <span class="st">"third_party"</span>, <span class="st">"pcurve_app.R"</span>))</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
@@ -212,7 +237,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>articles_author_lv <span class="ot">&lt;-</span> <span class="fu">load_articles_author_lv</span>()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<p>Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomisation window half-widths, and the method list. They are defined once here so each file runs from a clean session.</p>
+<p>Analysis constants shared across every file: the three significance levels the paper works at, the caliper/randomization window half-widths, and the method list. They are defined once here so each file runs from a clean session.</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>percents   <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="dv">10</span>, <span class="dv">5</span>, <span class="dv">1</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>methods    <span class="ot">&lt;-</span> <span class="fu">unique</span>(articles<span class="sc">$</span>method)</span>

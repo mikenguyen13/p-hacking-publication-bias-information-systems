@@ -1,6 +1,6 @@
 ---
 title: "Mechanisms"
-subtitle: "Section 5.4 -- Figures 6-9, Tables 7 and 8, Tables EC.13-EC.16"
+subtitle: "Section 5.4 -- Tables 7-11, Figures 5 and 6"
 format:
   html:
     toc: true
@@ -12,19 +12,25 @@ editor: visual
 
 | Output                                   | Exhibit         |
 |------------------------------------------|-----------------|
-| `tables/method_significance.tex`         | Table EC.13     |
-| `tables/within_paper_method_summary.tex` | Table EC.14     |
-| `tables/mixed_results_05.tex`            | Table EC.15     |
-| `tables/fe_model.tex`                    | Table EC.16     |
-| `figures/sig_rate_by_method.*`           | Figure EC.6     |
-| `figures/fstat/*`                        | Figures 6 and 7 |
-| `tables/freq_tab_fstat.tex`              | Table 7         |
-| `figures/p_iv_adj_main.*`                | Figure 8        |
-| `figures/rct_n.*`, `figures/rct_est.*`   | Figure 9        |
-| `tables/diagnostics.tex`                 | Table 8         |
-| `tables/tier_analysis.tex`               | not reported    |
+| `tables/method_significance.tex`         | Table 7          |
+| `tables/within_paper_method_summary.tex` | Table 8          |
+| `tables/mixed_results_05.tex`            | Table 9          |
+| `tables/fe_model.tex`                    | Table 10         |
+| `tables/diagnostics.tex`                 | Table 11         |
+| `figures/sig_rate_by_method.*`           | Figure 5         |
+| `figures/rct_n.*`                        | Figure 6a        |
+| `figures/rct_est.*`                      | Figure 6b        |
+| `tables/freq_tab_fstat.tex`              | Table EC.22      |
+| `figures/fstat/p_iv_adj_main.*`, `p_iv_adj_appendix.*` | Figure EC.13 |
+| `figures/fstat/f_stat.*`, `f_stat_full.*`, `fstat_zstat.*` | IV diagnostics, appendix |
+| `figures/mean_sample_size.*`             | not reported     |
+| `tables/tier_analysis.tex`               | not reported     |
 
-Section 5.4 asks where the bunching comes from. Three mechanisms are examined in turn: articles that report several identification strategies at once (Section 5.4.1), the first-stage F-statistics of IV papers (Sections 5.4.2 and 5.4.3), and heterogeneity across RCTs by realised sample size (Section 5.4.4).
+Exhibit numbers follow the published article. `rct_n` is Figure 6a and
+`rct_est` is Figure 6b -- the filenames are the wrong way round relative to the
+panels. See `docs/OUTPUT_MAP.md`.
+
+Section 5.4 asks where the bunching comes from. Three mechanisms are examined in turn: articles that report several identification strategies at once (Section 5.4, Tables 7-10), heterogeneity across RCTs by realised sample size (Section 5.4.1, Table 11 and Figure 6), and the first-stage F-statistics of IV papers, which the published article summarises in Section 5.4.2 and tabulates in the online appendix.
 
 # Setup
 
@@ -41,7 +47,7 @@ if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code"
 ```
 
 ```{r}
-## Third-party code shipped with this package -- see NOTICE.md for provenance.
+## Third-party code shipped with this package -- see the README for provenance.
 ##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
 source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
 

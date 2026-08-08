@@ -97,7 +97,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Caliper tests – robustness</h1>
-<p class="subtitle lead">Section C.3 – Tables EC.7, EC.8, EC.12, and unreported specifications</p>
+<p class="subtitle lead">Appendix C.3 – Tables EC.7 and EC.8, and unreported specifications</p>
 </div>
 
 
@@ -138,7 +138,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 <tr class="odd">
 <td><code>tables/regression_logit_one_method.tex</code></td>
-<td>Table EC.12 (single-method articles)</td>
+<td>single-method articles; not cited in the published main text</td>
 </tr>
 <tr class="even">
 <td><code>tables/regression_logit_first_res.tex</code></td>
@@ -150,6 +150,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </tr>
 </tbody>
 </table>
+<p>Exhibit numbers follow the published article. See <code>docs/OUTPUT_MAP.md</code>.</p>
+<p>Tables EC.7 and EC.8 do not reproduce the published observation counts (1,364 and 1,291 in column 1; this code gives 1,517 and 1,461). The substantive conclusion is unchanged in both versions: no method dummy is significant at the 10% threshold, and only SC is significantly negative at the 1% threshold.</p>
 <p>Every specification here follows the same four steps: build the estimation sample, set the caliper <code>threshold</code>, source <code>robust/caliper_models.R</code> to fit the four logit specifications, then format the result. <code>caliper_models.R</code> expects <code>articles</code> and <code>threshold</code> to exist in the calling environment and leaves behind <code>res_1</code>, <code>res_2_wo_fe</code>, <code>res_2</code>, <code>res_3</code>, the window half-widths, the baseline significance rates, and the label dictionary <code>dict</code>.</p>
 <p>Because each section rebinds <code>articles</code> and <code>threshold</code>, the sections must be run in order from a clean session – which is what rendering this file does.</p>
 </section>

@@ -1,6 +1,6 @@
 ---
 title: "Caliper tests -- robustness"
-subtitle: "Section C.3 -- Tables EC.7, EC.8, EC.12, and unreported specifications"
+subtitle: "Appendix C.3 -- Tables EC.7 and EC.8, and unreported specifications"
 format:
   html:
     toc: true
@@ -14,9 +14,16 @@ editor: visual
 |----|----|
 | `tables/regression_logit_164.tex` | Table EC.7 (10% threshold) |
 | `tables/regression_logit_258.tex` | Table EC.8 (1% threshold) |
-| `tables/regression_logit_one_method.tex` | Table EC.12 (single-method articles) |
+| `tables/regression_logit_one_method.tex` | single-method articles; not cited in the published main text |
 | `tables/regression_logit_first_res.tex` | not reported |
 | `tables/regression_logit_did.tex` | not reported |
+
+Exhibit numbers follow the published article. See `docs/OUTPUT_MAP.md`.
+
+Tables EC.7 and EC.8 do not reproduce the published observation counts (1,364
+and 1,291 in column 1; this code gives 1,517 and 1,461). The substantive
+conclusion is unchanged in both versions: no method dummy is significant at the
+10% threshold, and only SC is significantly negative at the 1% threshold.
 
 Every specification here follows the same four steps: build the estimation sample, set the caliper `threshold`, source `robust/caliper_models.R` to fit the four logit specifications, then format the result. `caliper_models.R` expects `articles` and `threshold` to exist in the calling environment and leaves behind `res_1`, `res_2_wo_fe`, `res_2`, `res_3`, the window half-widths, the baseline significance rates, and the label dictionary `dict`.
 

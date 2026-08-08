@@ -1,6 +1,6 @@
 ---
 title: "Local false discovery rates and remedies"
-subtitle: "Section 6.3 -- Table 9"
+subtitle: "Section 5.5 -- Table 12"
 format:
   html:
     toc: true
@@ -12,7 +12,7 @@ editor: visual
 
 | Output            | Exhibit |
 |-------------------|---------|
-| `tables/lfdr.tex` | Table 9 |
+| `tables/lfdr.tex` | Table 12 |
 
 Section 6 turns from diagnosis to remedy. The local false discovery rate calibrates what a given z-statistic implies about the probability that the null is true, using an empirical null estimated from the IS corpus itself rather than the theoretical $N(0,1)$.
 
@@ -33,7 +33,7 @@ if (file.exists("00_setup.R")) source("00_setup.R") else source(file.path("code"
 ```
 
 ```{r}
-## Third-party code shipped with this package -- see NOTICE.md for provenance.
+## Third-party code shipped with this package -- see the README for provenance.
 ##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson & Simmons)
 source(file.path(CODE_DIR, "third_party", "pcurve_app.R"))
 

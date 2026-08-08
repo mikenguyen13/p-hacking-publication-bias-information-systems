@@ -130,7 +130,7 @@ window.Quarto = {
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Mechanisms</h1>
-<p class="subtitle lead">Section 5.4 – Figures 6-9, Tables 7 and 8, Tables EC.13-EC.16</p>
+<p class="subtitle lead">Section 5.4 – Tables 7-11, Figures 5 and 6</p>
 </div>
 
 
@@ -150,6 +150,10 @@ window.Quarto = {
 <section id="what-this-file-produces" class="level1">
 <h1>What this file produces</h1>
 <table class="caption-top table">
+<colgroup>
+<col style="width: 71%">
+<col style="width: 28%">
+</colgroup>
 <thead>
 <tr class="header">
 <th>Output</th>
@@ -159,43 +163,51 @@ window.Quarto = {
 <tbody>
 <tr class="odd">
 <td><code>tables/method_significance.tex</code></td>
-<td>Table EC.13</td>
-</tr>
-<tr class="even">
-<td><code>tables/within_paper_method_summary.tex</code></td>
-<td>Table EC.14</td>
-</tr>
-<tr class="odd">
-<td><code>tables/mixed_results_05.tex</code></td>
-<td>Table EC.15</td>
-</tr>
-<tr class="even">
-<td><code>tables/fe_model.tex</code></td>
-<td>Table EC.16</td>
-</tr>
-<tr class="odd">
-<td><code>figures/sig_rate_by_method.*</code></td>
-<td>Figure EC.6</td>
-</tr>
-<tr class="even">
-<td><code>figures/fstat/*</code></td>
-<td>Figures 6 and 7</td>
-</tr>
-<tr class="odd">
-<td><code>tables/freq_tab_fstat.tex</code></td>
 <td>Table 7</td>
 </tr>
 <tr class="even">
-<td><code>figures/p_iv_adj_main.*</code></td>
-<td>Figure 8</td>
+<td><code>tables/within_paper_method_summary.tex</code></td>
+<td>Table 8</td>
 </tr>
 <tr class="odd">
-<td><code>figures/rct_n.*</code>, <code>figures/rct_est.*</code></td>
-<td>Figure 9</td>
+<td><code>tables/mixed_results_05.tex</code></td>
+<td>Table 9</td>
 </tr>
 <tr class="even">
+<td><code>tables/fe_model.tex</code></td>
+<td>Table 10</td>
+</tr>
+<tr class="odd">
 <td><code>tables/diagnostics.tex</code></td>
-<td>Table 8</td>
+<td>Table 11</td>
+</tr>
+<tr class="even">
+<td><code>figures/sig_rate_by_method.*</code></td>
+<td>Figure 5</td>
+</tr>
+<tr class="odd">
+<td><code>figures/rct_n.*</code></td>
+<td>Figure 6a</td>
+</tr>
+<tr class="even">
+<td><code>figures/rct_est.*</code></td>
+<td>Figure 6b</td>
+</tr>
+<tr class="odd">
+<td><code>tables/freq_tab_fstat.tex</code></td>
+<td>Table EC.22</td>
+</tr>
+<tr class="even">
+<td><code>figures/fstat/p_iv_adj_main.*</code>, <code>p_iv_adj_appendix.*</code></td>
+<td>Figure EC.13</td>
+</tr>
+<tr class="odd">
+<td><code>figures/fstat/f_stat.*</code>, <code>f_stat_full.*</code>, <code>fstat_zstat.*</code></td>
+<td>IV diagnostics, appendix</td>
+</tr>
+<tr class="even">
+<td><code>figures/mean_sample_size.*</code></td>
+<td>not reported</td>
 </tr>
 <tr class="odd">
 <td><code>tables/tier_analysis.tex</code></td>
@@ -203,7 +215,8 @@ window.Quarto = {
 </tr>
 </tbody>
 </table>
-<p>Section 5.4 asks where the bunching comes from. Three mechanisms are examined in turn: articles that report several identification strategies at once (Section 5.4.1), the first-stage F-statistics of IV papers (Sections 5.4.2 and 5.4.3), and heterogeneity across RCTs by realised sample size (Section 5.4.4).</p>
+<p>Exhibit numbers follow the published article. <code>rct_n</code> is Figure 6a and <code>rct_est</code> is Figure 6b – the filenames are the wrong way round relative to the panels. See <code>docs/OUTPUT_MAP.md</code>.</p>
+<p>Section 5.4 asks where the bunching comes from. Three mechanisms are examined in turn: articles that report several identification strategies at once (Section 5.4, Tables 7-10), heterogeneity across RCTs by realised sample size (Section 5.4.1, Table 11 and Figure 6), and the first-stage F-statistics of IV papers, which the published article summarises in Section 5.4.2 and tabulates in the online appendix.</p>
 </section>
 <section id="setup" class="level1">
 <h1>Setup</h1>
@@ -215,7 +228,7 @@ window.Quarto = {
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(<span class="st">"00_setup.R"</span>)) <span class="fu">source</span>(<span class="st">"00_setup.R"</span>) <span class="cf">else</span> <span class="fu">source</span>(<span class="fu">file.path</span>(<span class="st">"code"</span>, <span class="st">"00_setup.R"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see </span><span class="al">NOTICE</span><span class="do">.md for provenance.</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see the README for provenance.</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="do">##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson &amp; Simmons)</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="fu">file.path</span>(CODE_DIR, <span class="st">"third_party"</span>, <span class="st">"pcurve_app.R"</span>))</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
@@ -825,7 +838,7 @@ RMSE: 0.429884     Adj. R2: 0.197575
 <section id="excess-tests" class="level1">
 <h1>Excess Tests</h1>
 <blockquote class="blockquote">
-<p>basically, we can’t use the excess test because the density of the distribution&nbsp;is bounded within 1.&nbsp;</p>
+<p>Basically, we can’t use the excess test because the density of the distribution&nbsp;is bounded within 1.&nbsp;</p>
 <p>and can’t use the distortion by Andrews and Kasy (2019) because we don’t have independence between mu and sigma one reason is that these two (coefficient and standard error) can be scaled by the same factor, and they can correlate with invalidate the assumption&nbsp;by AK 2019.&nbsp;</p>
 <p>Also see comments from: “Comment on”Star Wars: The Empirics Strike Back” Basically, they said the decomposition is untrustworthy and we can’t have the ground truth of no publication bias distribution.</p>
 <p>“https://datacolada.org/91” Basically saying that the assumed distribution without any publication bias is not known since the combination of multiple t-distribution is not a t distribution of a mixture distribution.</p>

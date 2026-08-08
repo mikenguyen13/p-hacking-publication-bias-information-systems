@@ -94,7 +94,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Descriptives and test-statistic plots</h1>
-<p class="subtitle lead">Sections 3-4 – Table 1, Figures 1 and 2, Figures EC.1-EC.3</p>
+<p class="subtitle lead">Sections 3-4 – Table 2, Figures 1 and 2</p>
 </div>
 
 
@@ -127,35 +127,40 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td><code>build/tables/summary_stat.tex</code></td>
-<td>Table 1</td>
+<td>Table 2</td>
 </tr>
 <tr class="even">
-<td><code>figures/year_dist.*</code></td>
-<td>Figure EC.1</td>
+<td><code>build/figures/zstat_topjournals.*</code></td>
+<td>Figure 1 (all papers; the filename is a leftover)</td>
 </tr>
 <tr class="odd">
-<td><code>figures/prop_overtime.*</code></td>
-<td>Figure EC.2</td>
+<td><code>build/figures/zstat_bymethod.*</code></td>
+<td>Figure 2</td>
 </tr>
 <tr class="even">
-<td><code>figures/mean_sample_size.*</code></td>
-<td>Figure EC.3</td>
+<td><code>build/figures/p_zstat_weight.*</code></td>
+<td>Figure EC.6</td>
 </tr>
 <tr class="odd">
-<td><code>figures/zstat_*.*</code></td>
-<td>Figures 1 and 2</td>
+<td><code>build/figures/zstat_bymethod_weight.*</code></td>
+<td>Figure EC.8</td>
 </tr>
 <tr class="even">
 <td><code>build/tables/ks.tex</code>, <code>ks_restrict.tex</code></td>
 <td>cited in text (Section 4)</td>
 </tr>
 <tr class="odd">
+<td><code>build/figures/year_dist.*</code>, <code>prop_overtime*.*</code>, <code>raw_overtime.*</code>, <code>zstat_overtime.*</code>, <code>zstat_did.*</code>, <code>z_stat_bymethod_*.*</code></td>
+<td>descriptive, not all reported</td>
+</tr>
+<tr class="even">
 <td><code>build/tables/avg_test_per_method.tex</code>, <code>percent_per_method.tex</code></td>
 <td>not reported</td>
 </tr>
 </tbody>
 </table>
-<p>The corpus is 7,516 hand-coded statistical tests from 558 articles by 1,087 authors, published 2000-2023 in the seven leading IS outlets, covering DID, IV, RCT, RD and SC identification strategies. This file describes that corpus and plots the raw distribution of z-statistics before any formal test is applied.</p>
+<p>Exhibit numbers follow the published article. See <code>docs/OUTPUT_MAP.md</code>.</p>
+<p>This file describes that corpus and plots the raw distribution of z-statistics before any formal test is applied.</p>
 <p>The Kolmogorov-Smirnov tables are not numbered exhibits; they support the claim in Section 4 that the DID, IV and RCT distributions differ from RD and SC.</p>
 </section>
 <section id="setup" class="level1">
@@ -167,7 +172,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (<span class="fu">file.exists</span>(<span class="st">"00_setup.R"</span>)) <span class="fu">source</span>(<span class="st">"00_setup.R"</span>) <span class="cf">else</span> <span class="fu">source</span>(<span class="fu">file.path</span>(<span class="st">"code"</span>, <span class="st">"00_setup.R"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see </span><span class="al">NOTICE</span><span class="do">.md for provenance.</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="do">## Third-party code shipped with this package -- see the README for provenance.</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="do">##   pcurve_app()   : p-curve app 4.052 (Simonsohn, Nelson &amp; Simmons)</span></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="fu">file.path</span>(CODE_DIR, <span class="st">"third_party"</span>, <span class="st">"pcurve_app.R"</span>))</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
