@@ -15,7 +15,7 @@ A metascience audit of causal inference in information systems research. We hand
 Headline findings, all reproducible from this package:
 
 | Finding | Value |
-|------------------------------------|------------------------------------|
+|----|----|
 | Excess mass of test statistics just above *z* = 1.96 | DID, IV, RCT, but not RD or SC |
 | Observed vs. expected discovery rate (*z*-curve) | ODR 0.58 vs. EDR 0.20, a gap of 0.38 |
 | Expected replication rate for IS causal studies | 65% (95% CI 61–71%) |
