@@ -50,7 +50,7 @@ keywords:
   - weak instruments
   - R
 license: MIT
-version: v1.0.0
+version: v1.0.1
 doi: 10.5281/zenodo.21855537
 repository-code: "https://github.com/mikenguyen13/p-hacking-publication-bias-information-systems"
 url: "https://github.com/mikenguyen13/p-hacking-publication-bias-information-systems"
@@ -59,10 +59,8 @@ identifiers:
     value: 10.5281/zenodo.21855537
     description: >-
       Concept DOI -- always resolves to the latest version of this
-      replication package.
-  - type: doi
-    value: 10.5281/zenodo.21855538
-    description: Version DOI for release v1.0.0.
+      replication package. Each release also gets its own version DOI,
+      listed on the Zenodo record.
 preferred-citation:
   type: article
   title: >-

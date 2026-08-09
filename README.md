@@ -174,7 +174,7 @@ Please cite **both** the article and this package.
 
 **The replication package:**
 
-> Nguyen, M., & Nguyen, M. (2026). *Replication package for "p-Hacking and Publication Bias in Design-Based Causal Studies in Information Systems"* (v1.0.0) \[Software\]. Zenodo. <https://doi.org/10.5281/zenodo.21855537>
+> Nguyen, M., & Nguyen, M. (2026). *Replication package for "p-Hacking and Publication Bias in Design-Based Causal Studies in Information Systems"* (v1.0.1) \[Software\]. Zenodo. <https://doi.org/10.5281/zenodo.21855537>
 
 ``` bibtex
 @software{nguyen2026phacking_package,
@@ -182,12 +182,12 @@ Please cite **both** the article and this package.
   author    = {Nguyen, Mike and Nguyen, Minh},
   year      = {2026},
   publisher = {Zenodo},
-  version   = {v1.0.0},
+  version   = {v1.0.1},
   doi       = {10.5281/zenodo.21855537},
   url       = {https://doi.org/10.5281/zenodo.21855537}
 }
 ```
 
-`10.5281/zenodo.21855537` is the concept DOI and always resolves to the latest version. To cite this exact release, use `10.5281/zenodo.21855538`.
+`10.5281/zenodo.21855537` is the concept DOI: it always resolves to the latest version, which is what you normally want to cite. Every release also has its own version DOI, listed under **Versions** on the [Zenodo record](https://doi.org/10.5281/zenodo.21855537), if you need to pin one exactly.
 
 GitHub renders a “Cite this repository” button from `CITATION.cff`.
