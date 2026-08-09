@@ -145,14 +145,25 @@ export_tab <- function(table, filename, filepath = TABLE_DIR,
   if (file.exists(tex)) file.remove(tex)
 
   rio::export(table, file.path(filepath, paste0(filename, ".xlsx")))
-  writeLines(
-    capture.output(print(xtable_obj, type = "latex",
-                         caption.placement = "top",
-                         include.rownames = FALSE,
-                         size = size,
-                         sanitize.text.function = sanitize_custom, ...)),
-    tex
-  )
+
+  tex_lines <- capture.output(print(xtable_obj, type = "latex",
+                                    caption.placement = "top",
+                                    include.rownames = FALSE,
+                                    size = size,
+                                    sanitize.text.function = sanitize_custom, ...))
+
+  ## xtable prefixes every table with two comment lines:
+  ##     % latex table generated in R 4.4.3 by xtable 1.8-4 package
+  ##     % Wed Sep 24 11:02:17 2025
+  ## The second is a wall-clock timestamp, so leaving it in means every run of
+  ## the pipeline rewrites all 43 .tex files even when no number has changed --
+  ## which buries a real change in a hundred spurious ones. Both lines are
+  ## dropped so that reruns are byte-stable. Nothing is lost: `sessionInfo()`,
+  ## written to output/sessionInfo.txt by run_all.R, records the R and package
+  ## versions in far more detail than the stamp did.
+  tex_lines <- tex_lines[cumsum(!grepl("^%", tex_lines)) > 0]
+
+  writeLines(tex_lines, tex)
   invisible(tex)
 }
 
